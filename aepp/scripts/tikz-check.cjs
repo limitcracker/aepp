@@ -41,7 +41,7 @@ function readStyles(s, st) {
   const re = /([\w ]+?)\/\.(append )?style\s*=\s*\{/g; let m;
   while ((m = re.exec(s))) {
     const a = re.lastIndex - 1, name = m[1].trim(), body = options(s.slice(a + 1, close(s, a) - 1));
-    if (name === "aepp") continue; // συνεχίζει μέσα στο aepp για τα line, arr
+    if (name === "aepp") { st.aepp = [...(st.aepp || []), ...body.filter((o) => /^node distance/.test(o))]; continue; } // συνεχίζει μέσα στο aepp για τα line, arr
     st[name] = m[2] ? [...(st[name] || []), ...body] : body;
     re.lastIndex = close(s, a);
   }
@@ -78,12 +78,15 @@ function check(src, base) {
   let i = src.match(/^\s*/)[0].length, pic = "";
   if (src[i] === "[") { const e = close(src, i); pic = src.slice(i + 1, e - 1); readStyles(pic, st); i = e; }
 
+  // node distance: από το aepp ή από τις επιλογές του διαγράμματος, «ύψος and πλάτος» ή μία τιμή.
+  const nd = String(get([...(st.aepp || []), ...options(pic)], "node distance") || "1cm and 1.8cm").split(/\s+and\s+/), DV = cm(nd[0]), DH = cm(nd[1] || nd[0]);
   const half = (n, dx, dy) => { // από το κέντρο ως το περίγραμμα, προς την κατεύθυνση (dx, dy)
     const l = Math.hypot(dx, dy) || 1, a = Math.abs(dx / l), b = Math.abs(dy / l), W = n.w / 2, H = n.h / 2;
     if (n.k === "cond") return 1 / (a / W + b / H);
     if (n.k === "circle" || n.k === "term") return 1 / Math.hypot(a / W, b / H);
     return Math.min(a ? W / a : Infinity, b ? H / b : Infinity);
   };
+  const name = (p) => (p.n ? `«${p.n.t}»` : `(${+p.x.toFixed(2)}, ${+p.y.toFixed(2)})`);
   const DIR = { north: [0, 1], south: [0, -1], east: [1, 0], west: [-1, 0] };
   function point(t) { // {x, y, n, side} ή null
     t = t.trim(); let m;
@@ -92,6 +95,7 @@ function check(src, base) {
     const [, name, side] = t.match(/^(.*?)(?:\.(north|south|east|west|center))?$/), n = nodes[name.trim()];
     if (!n) return null;
     if (!n.w) return { x: n.x, y: n.y };
+    if (side === "center") return { x: n.x, y: n.y, n, side };
     if (!DIR[side]) return { x: n.x, y: n.y, n, auto: true };
     const [dx, dy] = DIR[side], slant = n.k === "io" ? 0.182 * n.h : 0;
     return { x: n.x + dx * (n.w / 2 - slant), y: n.y + (dy * n.h) / 2, n, side };
@@ -101,7 +105,8 @@ function check(src, base) {
     for (const o of opts) {
       const m = o.match(/^(below|above|left|right)(?:\s*=\s*([\d.]+\s*(?:cm|mm|pt))?\s*of\s+([^\s]+))$/); if (!m) continue;
       const a = nodes[m[3]]; if (!a) return null;
-      const v = m[1] === "below" || m[1] === "above", d = m[2] ? cm(m[2]) : v ? 1 : 1.8, s = m[1] === "below" || m[1] === "left" ? -1 : 1;
+      if (!m[2] && (isNaN(DV) || isNaN(DH))) return null;
+      const v = m[1] === "below" || m[1] === "above", d = m[2] ? cm(m[2]) : v ? DV : DH, s = m[1] === "below" || m[1] === "left" ? -1 : 1;
       return v ? { x: a.x, y: a.y + s * (((a.h || 0) + sz.h) / 2 + d) } : { x: a.x + s * (((a.w || 0) + sz.w) / 2 + d), y: a.y };
     }
     return null;
@@ -122,6 +127,7 @@ function check(src, base) {
     const f = flat(o, st), k = ["term", "proc", "io", "cond"].find((x) => o.includes(x)) || (f.includes("circle") ? "circle" : f.includes("diamond") ? "cond" : f.includes("trapezium") ? "io" : f.includes("ellipse") ? "term" : f.some((x) => /^(rectangle|draw)\b/.test(x)) ? "proc" : null);
     const sz = sized(k, f, text || ""), pos = at || relative(o, sz) || (o.some((x) => /\bof\b/.test(x)) ? null : { x: 0, y: 0 });
     if (!pos) throw new Error("θέση");
+    if (f.includes("coordinate")) { if (name) nodes[name] = { x: pos.x, y: pos.y }; return; }
     const n = { ...sz, k, x: pos.x, y: pos.y, t: rows(text || "").join(" ") || name };
     if (name) nodes[name] = n;
     if (k) shapes.push(n); else if ((text || "").trim()) {
@@ -169,7 +175,9 @@ function check(src, base) {
     const L = pts.length - 1, first = trim(pts[0], pts[1]), last = trim(pts[L], pts[L - 1]);
     pts[0] = first; pts[L] = last;
     pts = pts.filter((q, j) => !j || Math.hypot(q.x - pts[j - 1].x, q.y - pts[j - 1].y) > 1e-6);
-    const f = flat(o, st); (o.includes("arr") || f.some((x) => /^-?>|->/.test(x)) ? arrows : lines).push({ pts });
+    const f = flat(o, st), arrow = o.includes("arr") || f.some((x) => /^-?>|->/.test(x));
+    if (pts.length < 2) { if (arrow) bad.add(`ένα βέλος στο ${name(first)} δεν έχει καθόλου γραμμή. Απομάκρυνε τα σχήματα`); return; }
+    (arrow ? arrows : lines).push({ pts });
   }
 
   // Εντολές ως το ; έξω από αγκύλες.
@@ -189,7 +197,7 @@ function check(src, base) {
   /* Κανόνες */
   const flow = shapes.some((n) => n.k !== "circle"), segs = [];
   for (const a of [...arrows, ...lines]) for (let j = 1; j < a.pts.length; j++) segs.push({ a: a.pts[j - 1], b: a.pts[j], of: a, last: j === a.pts.length - 1 });
-  const len = (s) => Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y), name = (p) => (p.n ? `«${p.n.t}»` : `(${+p.x.toFixed(2)}, ${+p.y.toFixed(2)})`);
+  const len = (s) => Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y);
   const nice = (v) => Math.max(0, v).toFixed(2).replace(".", ",");
   const on = (p, s) => { const l = len(s) || 1, t = ((p.x - s.a.x) * (s.b.x - s.a.x) + (p.y - s.a.y) * (s.b.y - s.a.y)) / l; return t > -E && t < l + E && Math.abs((p.x - s.a.x) * (s.b.y - s.a.y) - (p.y - s.a.y) * (s.b.x - s.a.x)) / l < E ? l - t : null; };
   // Στη γραμμή του ΤΕΛΟΣ_ΑΝ ένα βέλος μπορεί να τελειώνει ακριβώς εκεί όπου ξεκινά το επόμενο.
@@ -207,6 +215,11 @@ function check(src, base) {
       if (!arrows.includes(b)) continue;
       for (const v of P.slice(1)) { if (v.n) continue; const r = on(v, e); if (r !== null && r > E && r < MIN && !(v === z && B[B.length - 1] === z)) bad.add(`στο ${name(v)} ένα βέλος πέφτει ${nice(r)} cm από την αιχμή προς ${name(e.b)}. Βάλε το σημείο πιο πάνω`); }
     }
+  }
+  // Στον ρόμβο καταλήγει ένα μόνο βέλος. Τα υπόλοιπα πέφτουν στη γραμμή πάνω από αυτόν.
+  for (const n of shapes) if (n.k === "cond") {
+    const into = arrows.filter((a) => { const z = a.pts[a.pts.length - 1]; return z.n === n && z.side === "north"; });
+    if (into.length > 1) bad.add(`στον ρόμβο «${n.t}» καταλήγουν ${into.length} βέλη. Κράτησε ένα, και κατάληξε τα άλλα στη γραμμή πάνω από τον ρόμβο`);
   }
   const inside = (n, x, y, m = 0) => {
     if (n.k === "io") return Math.abs(y - n.y) < n.h / 2 + m && Math.abs(x - n.x - 0.364 * (y - n.y)) < n.w / 2 - 0.182 * n.h + m;
