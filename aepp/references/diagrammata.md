@@ -1,6 +1,6 @@
 # Διαγράμματα ροής
 
-Περιεχόμενα: κανόνες, σχεδίαση, από διάγραμμα σε ΓΛΩΣΣΑ, λύση με πίνακα τιμών, ασκήσεις.
+Περιεχόμενα: κανόνες, σχεδίαση, δέντρα και γράφοι, από διάγραμμα σε ΓΛΩΣΣΑ, λύση με πίνακα τιμών, ασκήσεις.
 
 Πρότυπο είναι το **aepp-flow v1.5**: το στιλ στο `assets/aepp-flow.sty` και οι κανόνες παρακάτω. Αν ο εκπαιδευτικός δώσει νεότερο στιλ ή κανόνες, ισχύουν εκείνα.
 
@@ -116,6 +116,39 @@ node scripts/flow.cjs prog.glo -o ypo --unit ΟΝΟΜΑ           # υποπρό
   % Exit branches converging cleanly
   \draw[arr] (cond2.south) -- (join_r) node[pos=0.35, right=2pt, font=\footnotesize\bfseries] {ΑΛΗΘΗΣ} -- (join_l);
   \draw[arr] (cond1.south) -- (end.north) node[pos=0.10, left=2pt, font=\footnotesize\bfseries] {ΨΕΥΔΗΣ};
+\end{tikzpicture}
+```
+
+## Δέντρα και γράφοι
+
+Σχεδιάζονται με το χέρι σε TikZ, με το ίδιο στιλ. Εδώ οι ακμές είναι λοξές και οι κόμβοι κύκλοι, άρα δεν ισχύουν οι κανόνες για ορθές γωνίες και είσοδο από πάνω.
+
+- **Καμία ετικέτα κόμβου δεν ακουμπά άλλον κόμβο, ακμή ή ετικέτα.** Δέσε την στον κόμβο της με `below=4pt of k5`, ποτέ με δικές της συντεταγμένες.
+- Στα φύλλα η ετικέτα μπαίνει **από κάτω**, όπου δεν υπάρχει ακμή. Στη ρίζα και στους εσωτερικούς κόμβους μπαίνει στην **εξωτερική** πλευρά: αριστερά στο αριστερό υποδέντρο, δεξιά στο δεξί.
+- Εσωτερικός κόμβος με γείτονες και από τις δύο πλευρές: άνοιξε το επίπεδο ώσπου να χωρά η ετικέτα, ή γράψε την μέσα στον κύκλο.
+- Στο ίδιο επίπεδο τα κέντρα απέχουν τουλάχιστον 1,8 cm (κύκλος 0,9 cm). Τα επίπεδα απέχουν 1,6 cm. Με πλατύτερες ετικέτες μεγάλωσε τις αποστάσεις.
+
+```latex
+\begin{tikzpicture}[aepp]
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (k1) at (0, 3.2) {};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (k2) at (-2.0, 1.6) {};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (k3) at (2.0, 1.6) {};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (k4) at (-3.2, 0) {};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (k5) at (-0.8, 0) {};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (k6) at (1.0, 0) {};
+
+  \node[right=4pt of k1] {(Κ1)};
+  \node[left=4pt of k2]  {(Κ2)};
+  \node[right=4pt of k3] {(Κ3)};
+  \node[below=4pt of k4] {(Κ4)};
+  \node[below=4pt of k5] {(Κ5)};
+  \node[below=4pt of k6] {(Κ6)};
+
+  \draw[arr] (k1) -- (k2);
+  \draw[arr] (k1) -- (k3);
+  \draw[arr] (k2) -- (k4);
+  \draw[arr] (k2) -- (k5);
+  \draw[arr] (k3) -- (k6);
 \end{tikzpicture}
 ```
 
