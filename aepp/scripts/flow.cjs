@@ -162,7 +162,8 @@ function wrapCond(s, max) {
 }
 const nodes = [], edges = [], bars = [], merges = [];
 function shape(k, s) {
-  const lines = k === "cond" ? wrapCond(s, 4.2) : wrap(s, 6.2), w = Math.max(...lines.map(tw)), h = lines.length * LH;
+  // Τα Διάβασε, Εμφάνισε μένουν πάντα σε μία γραμμή, ώστε το παραλληλόγραμμο να μένει χαμηλό.
+  const lines = k === "cond" ? wrapCond(s, 4.2) : k === "io" ? [s] : wrap(s, 6.2), w = Math.max(...lines.map(tw)), h = lines.length * LH;
   if (k === "cond") {
     // Λόγος πλευρών 2:1. Κάθε γραμμή κειμένου μένει τουλάχιστον CLEAR μέσα από τις πλευρές.
     // Το TikZ χωρά στον ρόμβο όλο το ορθογώνιο του κειμένου (BOX: τα περιθώριά του), αλλιώς τον μεγαλώνει μόνο του.
@@ -180,7 +181,7 @@ function shape(k, s) {
 // OVER: πόσο προεξέχει η γραμμή του ΤΕΛΟΣ_ΑΝ από τα δύο βέλη που πέφτουν πάνω της.
 // STEP, DROP: κλιμάκωση παράλληλων εξόδων και απόσταση του ΤΕΛΟΣ_ΑΝ από το κέντρο της χαμηλότερης.
 const STEP = 1, DROP = 1.6;
-const GAP = 0.75, TIP = 0.28, SHAFT = 0.4, JOIN = 0.95, OVER = 0.3, LANE = 1.2, LBL = 2, r = (v) => Math.round(v * 100) / 100;
+const GAP = 1, TIP = 0.28, SHAFT = 0.7, JOIN = 1.1, OVER = 0.3, LANE = 1.2, LBL = 2, r = (v) => Math.round(v * 100) / 100;
 // Τα κενά ορίζονται με τη σειρά που εμφανίζονται τα σχήματα στον κώδικα.
 let counter = 1; // το 1 είναι η Αρχή
 function prep(list) {
@@ -235,7 +236,7 @@ function place(list, x) {
       const many = exitsOf(b) > 2, own = many && !stair, first = nodes.length, ends = []; let low = Infinity;
       if (own) stair = [];
       for (let q = b, qx = x; q; ) {
-        const n = put(q.sh, qx, 0.8); let next = null, nx = qx; low = Math.min(low, y);
+        const n = put(q.sh, qx); let next = null, nx = qx; low = Math.min(low, y);
         for (const [side, arm, label] of [[1, q.yes, "ΑΛΗΘΗΣ"], [-1, q.no, "ΨΕΥΔΗΣ"]]) {
           const ax = qx + side * q.d; y = n.bot + 0.35;
           pend = { from: { n, a: side > 0 ? "east" : "west" }, pts: [[qx + (side * n.w) / 2, n.y], [ax, n.y]], label, side };
