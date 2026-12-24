@@ -9,7 +9,8 @@
  *   --print ΛΕΞΗ      λέξη για το ΓΡΑΨΕ (προεπιλογή Εμφάνισε)
  *
  * Η διάταξη υπολογίζεται εδώ. Στο τέλος ελέγχεται ότι καμία γραμμή δεν κόβει σχήμα ή άλλη γραμμή,
- * ότι οι ετικέτες ΑΛΗΘΗΣ, ΨΕΥΔΗΣ δεν ακουμπούν τίποτα και ότι οι συνθήκες δεν ακουμπούν τον ρόμβο.
+ * ότι οι ετικέτες ΑΛΗΘΗΣ, ΨΕΥΔΗΣ δεν ακουμπούν τίποτα, ότι οι συνθήκες δεν ακουμπούν τον ρόμβο
+ * και ότι πριν από κάθε αιχμή φαίνεται γραμμή.
  * Κωδικοί εξόδου: 0 σωστό, 1 σφάλμα στον κώδικα ή στη διάταξη, 2 λάθος χρήση.
  */
 const fs = require("fs");
@@ -174,7 +175,10 @@ function shape(k, s) {
 }
 
 /* ---------- Διάταξη ---------- */
-const GAP = 0.65, LANE = 1.2, LBL = 2, r = (v) => Math.round(v * 100) / 100;
+// TIP: μήκος αιχμής. SHAFT: ελάχιστη γραμμή που φαίνεται πριν από κάθε αιχμή.
+// JOIN: από το σημείο όπου επιστρέφει ένας βρόχος ως το επόμενο σχήμα, ώστε οι δύο αιχμές να μην πέφτουν η μία πάνω στην άλλη.
+// OVER: πόσο προεξέχει η γραμμή του ΤΕΛΟΣ_ΑΝ από τα δύο βέλη που πέφτουν πάνω της.
+const GAP = 0.75, TIP = 0.28, SHAFT = 0.4, JOIN = 0.95, OVER = 0.3, LANE = 1.2, LBL = 2, r = (v) => Math.round(v * 100) / 100;
 // Τα κενά ορίζονται με τη σειρά που εμφανίζονται τα σχήματα στον κώδικα.
 let counter = 1; // το 1 είναι η Αρχή
 function prep(list) {
@@ -194,7 +198,7 @@ function measure(list) {
     else if (b.k === "until") { const m = measure(b.b); b.lane = [0, Math.max(m.R + LANE, h + LBL)]; l = Math.max(m.L, h); q = b.lane[1]; }
     else if (b.k === "if") {
       const y = measure(b.yes), n = measure(b.no);
-      b.d = r(Math.max(h + LBL, y.L + 0.6, n.R + 0.6)); l = b.d + n.L; q = b.d + y.R;
+      b.d = r(Math.max(h + LBL, y.L + 0.6, n.R + 0.6)); l = b.d + Math.max(n.L, OVER); q = b.d + Math.max(y.R, OVER);
     }
     L = Math.max(L, l); R = Math.max(R, q);
   }
@@ -203,6 +207,7 @@ function measure(list) {
 let y = 0, pend = null; // pend: η ακμή που περιμένει προορισμό
 const arrive = (x, yy, to) => { if (!pend) return; pend.pts.push([x, yy]); pend.to = to; edges.push(pend); pend = null; };
 function put(sh, x, gap = GAP) {
+  if (pend && pend.from.m) gap = JOIN;
   if (pend) y -= pend.label === "ΑΛΗΘΗΣ" && pend.v ? gap + 0.3 : gap;
   const n = { ...sh, x, top: y, y: y - sh.h / 2, bot: y - sh.h }; nodes.push(n);
   arrive(x, y, { n, a: "north" }); y = n.bot;
@@ -229,7 +234,7 @@ function place(list, x) {
     arrive(x, y, { m }); pend = { from: { m }, pts: [[x, y]] };
     if (edges.length) edges[edges.length - 1].plain = true;
     if (b.k === "while") {
-      const n = put(b.sh, x, 0.45);
+      const n = put(b.sh, x);
       pend.label = "ΑΛΗΘΗΣ"; pend.v = true;
       place(b.b, x);
       y -= 0.5;
@@ -254,7 +259,7 @@ pend = null;
 /* ---------- Έλεγχος διάταξης ---------- */
 const problems = [], segs = [], E = 0.02;
 edges.forEach((e, i) => { e.pts = e.pts.filter((p, j) => !j || Math.abs(p[0] - e.pts[j - 1][0]) > 1e-6 || Math.abs(p[1] - e.pts[j - 1][1]) > 1e-6); for (let j = 1; j < e.pts.length; j++) segs.push({ e: i, a: e.pts[j - 1], b: e.pts[j] }); });
-bars.forEach((b, i) => segs.push({ e: "b" + i, a: [b.x - b.d, b.y], b: [b.x + b.d, b.y] }));
+bars.forEach((b, i) => segs.push({ e: "b" + i, a: [b.x - b.d - OVER, b.y], b: [b.x + b.d + OVER, b.y] }));
 const rng = (s) => [Math.min(s.a[0], s.b[0]), Math.max(s.a[0], s.b[0]), Math.min(s.a[1], s.b[1]), Math.max(s.a[1], s.b[1])];
 for (const s of segs) {
   const [x0, x1, y0, y1] = rng(s);
@@ -267,6 +272,13 @@ for (let i = 0; i < segs.length; i++) for (let j = 0; j < i; j++) {
   if (V[0] > H[0] + E && V[0] < H[1] - E && H[2] > V[2] + E && H[2] < V[3] - E) problems.push("δύο γραμμές διασταυρώνονται");
 }
 for (let i = 0; i < nodes.length; i++) for (let j = 0; j < i; j++) { const a = nodes[i], b = nodes[j]; if (Math.abs(a.x - b.x) < (a.w + b.w) / 2 - E && a.top > b.bot + E && b.top > a.bot + E) problems.push(`τα σχήματα «${a.full}» και «${b.full}» επικαλύπτονται`); }
+// Βέλη: πριν από κάθε αιχμή φαίνεται γραμμή, και η επιστροφή βρόχου ενώνεται πιο πάνω από την επόμενη αιχμή.
+for (const e of edges) if (!e.plain) {
+  const [p, q] = e.pts.slice(-2), len = Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]);
+  if (len < TIP + SHAFT - E) problems.push("σε ένα βέλος δεν φαίνεται η γραμμή");
+  if (e.from.m && len < JOIN - E) problems.push("επιστροφή βρόχου πέφτει πάνω σε άλλη αιχμή");
+  if (e.to.bar && p[0] !== q[0]) problems.push("βέλος δεν πέφτει κάθετα στη γραμμή του ΤΕΛΟΣ_ΑΝ");
+}
 
 // Ετικέτες και κείμενα συνθηκών: ορθογώνια που δεν πρέπει να ακουμπούν τίποτα.
 const inside = (n, px, py) => (n.k === "cond" ? Math.abs(px - n.x) / (n.w / 2) + Math.abs(py - n.y) / (n.h / 2) < 1 : Math.abs(px - n.x) < n.w / 2 && Math.abs(py - n.y) < n.h / 2);
@@ -295,7 +307,7 @@ const HT = 0.4 - y + 0.4, svg = [];
 svg.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${r((maxX - minX) * U)} ${r(HT * U)}" width="${r((maxX - minX) * U)}" height="${r(HT * U)}" font-family="'DejaVu Sans',Verdana,Arial,sans-serif" font-weight="bold">`,
   `<defs><marker id="a" viewBox="0 0 10 8" refX="10" refY="4" markerWidth="11" markerHeight="8.8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 4L0 8z"/></marker></defs><rect width="100%" height="100%" fill="#fff"/>`, `<g fill="none" stroke="#000" stroke-width="1.4">`);
 for (const e of edges) svg.push(`<path d="M${e.pts.map((p) => X(p[0]) + " " + Y(p[1])).join("L")}"${e.plain ? "" : ' marker-end="url(#a)"'}/>`);
-for (const b of bars) svg.push(`<path d="M${X(b.x - b.d)} ${Y(b.y)}H${X(b.x + b.d)}"/>`);
+for (const b of bars) svg.push(`<path d="M${X(b.x - b.d - OVER)} ${Y(b.y)}H${X(b.x + b.d + OVER)}"/>`);
 svg.push(`</g><g fill="#fff" stroke="#000" stroke-width="1.8">`);
 for (const n of nodes) {
   const l = n.x - n.w / 2, R = n.x + n.w / 2, P = (...a) => `<path d="M${a.map((p) => X(p[0]) + " " + Y(p[1])).join("L")}z"/>`;
@@ -318,7 +330,7 @@ const ref = (o) => (o.n ? `n${o.n.id}.${o.a}` : o.m ? `m${o.m.id}` : `b${o.bar.i
 const T = ["% Παράχθηκε από το scripts/flow.cjs. Μεταγλώττιση με XeLaTeX, με το aepp-flow.sty στον ίδιο φάκελο.", "\\documentclass[tikz,border=14pt]{standalone}", "\\usepackage{fontspec}", "\\setmainfont{DejaVu Sans}", "\\usepackage{aepp-flow}", "\\begin{document}", "\\begin{tikzpicture}[aepp]", "  % Σχήματα"];
 for (const n of nodes) T.push(`  \\node (n${n.id}) [${n.k}, minimum width=${r(n.w - (n.k === "io" ? 4 * n.sl : 0))}cm, minimum height=${r(n.h)}cm] at ${C([n.x, n.y])} {${n.lines.map(tex).join(" \\\\ ")}};`);
 T.push("  % Σημεία συνένωσης βρόχων"); for (const m of merges) T.push(`  \\coordinate (m${m.id}) at ${C([m.x, m.y])};`);
-T.push("  % Τέλος επιλογής"); for (const b of bars) T.push(Math.abs(b.x) < 1e-6 ? `  \\EndIfBar{b${b.id}l}{b${b.id}m}{b${b.id}r}{${r(b.d)}}{${r(b.y)}}` : `  \\coordinate (b${b.id}l) at ${C([b.x - b.d, b.y])}; \\coordinate (b${b.id}m) at ${C([b.x, b.y])}; \\coordinate (b${b.id}r) at ${C([b.x + b.d, b.y])}; \\draw[line] (b${b.id}l) -- (b${b.id}r);`);
+T.push("  % Τέλος επιλογής"); for (const b of bars) T.push(Math.abs(b.x) < 1e-6 ? `  \\EndIfBar{b${b.id}l}{b${b.id}m}{b${b.id}r}{${r(b.d)}}{${r(b.y)}}` : `  \\coordinate (b${b.id}l) at ${C([b.x - b.d, b.y])}; \\coordinate (b${b.id}m) at ${C([b.x, b.y])}; \\coordinate (b${b.id}r) at ${C([b.x + b.d, b.y])}; \\draw[line] (b${b.id}l) -- (b${b.id}r);`, `  \\draw[line] ([xshift=-${OVER}cm]b${b.id}l) -- ([xshift=${OVER}cm]b${b.id}r);`);
 T.push("  % Ροή");
 // Οι ετικέτες μπαίνουν σε ρητή θέση δίπλα στην κορυφή, ώστε να μην πέφτουν πάνω σε σχήμα όταν η γραμμή είναι κοντή.
 const lab = (e) => { if (!e.label) return ""; const [px, py] = e.pts[0]; return ` \\node[font=\\footnotesize\\bfseries, inner sep=0pt, anchor=base ${e.v || e.side > 0 ? "west" : "east"}] at ${C(e.v ? [px + LX, py - LV] : [px + LX * e.side, py + LH0])} {${e.label}};`; };
