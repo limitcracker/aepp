@@ -33,7 +33,7 @@ const P = s => plain(s); // τα πρότυπα γράφονται χωρίς τ
 for (const t of TYPES) t[1] = new RegExp(t[1].source.replace(/ς/g, 'σ'));
 const num = s => parseFloat(String(s).replace(',', '.'));
 const r1 = x => String(Math.round(x * 10) / 10).replace('.', ',');
-const fixId = s => s.replace(/[*\s.]/g, '').replace(/^[AB]/, c => ({ A: 'Α', B: 'Β' }[c]));
+const fixId = s => s.replace(/[*\s.)]/g, '').replace(/^(άσκηση|ασκηση|θέμα|θεμα|ερώτημα|ερωτημα)(?=\d)/i, '').replace(/^[AB]/, c => ({ A: 'Α', B: 'Β' }[c]));
 const usage = m => { console.error(m); process.exit(2); };
 const read = f => { try { return fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, ''); } catch (e) { return usage('Δεν διαβάζεται: ' + f); } };
 
@@ -66,7 +66,23 @@ function scope(text) {
 }
 
 // Μονάδες κάθε ερωτήματος μέσα στο κείμενο των εκφωνήσεων. Επιστρέφει id -> { sum, alt }
-function marksIn(text) {
+// Αρίθμηση ασκήσεων (1, 2, ...): «Άσκηση 1», επικεφαλίδα, έντονα ή απλό «1.», με αυτή τη σειρά προτίμησης,
+// ώστε οι αριθμημένες προτάσεις μέσα σε μια άσκηση να μη μετρούν ως νέα άσκηση.
+const NUMBERED = [/^[#*\s>]*(?:Άσκηση|ΑΣΚΗΣΗ|Θέμα|ΘΕΜΑ|Ερώτημα|ΕΡΩΤΗΜΑ)\s+(\d{1,2})(?!\d)/, /^\s*#+\s*\**(\d{1,2})(?=[.)*\s:]|$)/,
+  /^\s*\*\*(\d{1,2})(?=[.)*\s:])/, /^(\d{1,2})[.)](?=\s)/];
+function numberStyle(lines, ids) {
+  let best = null, top = 0;
+  for (const re of NUMBERED) {
+    const f = new Set(lines.map(l => (l.match(re) || [])[1]).filter(x => x && (!ids || ids.has(x))));
+    if (f.size > top) { best = re; top = f.size; }
+    if (!ids && f.size) break;
+  }
+  return best;
+}
+function marksIn(text, ids) {
+  const nre = !ids || [...ids].some(x => /^\d+$/.test(x)) ? numberStyle(text.replace(/```[\s\S]*?```/g, '').split(/\r?\n/), ids) : null;
+  // χωρίς σχέδιο μόνο το ρητό «Άσκηση 1» είναι ασφαλές
+  const style = !ids && nre !== NUMBERED[0] ? null : nre;
   const items = new Map(); let cur = null, theme = null, skip = false, fence = false;
   for (const line of text.split(/\r?\n/)) {
     if (/^\s*```/.test(line)) { fence = !fence; continue; }
@@ -75,6 +91,8 @@ function marksIn(text) {
       if (th) { theme = fixId(th[1]); cur = theme; skip = false; continue; }
       const it = line.match(/^[#*\s>|-]*([ΑΒΓΔAB]\s?\d{1,2})(?=[.)*\s:(|]|$)/);
       if (it) { cur = fixId(it[1]); skip = false; }
+      const nm = style && line.match(style);
+      if (nm && (!ids || ids.has(nm[1]))) { cur = nm[1]; skip = false; }
       if (/^[#*\s]*(ενδεικτικ\S+\s+)?(λυσ(η|εισ)|απαντησ(η|εισ))(?![α-ω])/.test(P(line))) skip = true;
     }
     if (skip || fence && !/[Μμ]ον[άα]δ/.test(line)) continue;
@@ -122,6 +140,10 @@ const args = process.argv.slice(2);
 const opt = n => { const i = args.indexOf(n); if (i < 0) return null; const v = args[i + 1]; if (!v) usage('Λείπει τιμή για ' + n); args.splice(i, 2); return v; };
 const marksFile = opt('--marks'), totalArg = opt('--total'), examFile = opt('--exam');
 
+const fractions = l => {
+  const f = l.filter(([, v]) => !Number.isInteger(v)).map(([id]) => id);
+  if (f.length) notes.push(`Δεκαδικές μονάδες (${f.join(', ')}). Στις Πανελλαδικές οι μονάδες είναι ακέραιες.`);
+};
 function finish() {
   info.forEach(x => console.log(x));
   if (errors.length) console.log('\nΛΑΘΗ'), errors.forEach(x => console.log('  ✗ ' + x));
@@ -134,7 +156,9 @@ if (marksFile) {
   const m = marksIn(read(marksFile)); let sum = 0; const th = {};
   for (const [id, x] of m) { sum += x.sum; th[id[0]] = (th[id[0]] || 0) + x.sum; if (x.note) errors.push(`${id}: ${x.note}`); }
   info.push('Μονάδες ανά ερώτημα: ' + [...m].map(([i, x]) => `${i}=${r1(x.sum)}`).join(', '));
-  info.push('Ανά θέμα: ' + Object.entries(th).map(([k, v]) => `${k}=${r1(v)}`).join(', ') + `. Σύνολο: ${r1(sum)}`);
+  const named = Object.entries(th).filter(([k]) => /[ΑΒΓΔ]/.test(k));
+  info.push((named.length ? 'Ανά θέμα: ' + named.map(([k, v]) => `${k}=${r1(v)}`).join(', ') + '. ' : '') + `Σύνολο: ${r1(sum)}`);
+  fractions([...m].map(([id, x]) => [id, x.sum]));
   if (!m.size) errors.push('Δεν βρέθηκαν μονάδες στο κείμενο.');
   const want = num(totalArg || 100);
   if (!(want > 0)) usage('Το --total θέλει αριθμό');
@@ -159,6 +183,7 @@ for (const r of rows) {
   if (!r.type) errors.push(`${r.id}: λείπει ο τύπος.`); else if (!t) notes.push(`${r.id}: τύπος «${r.t}» εκτός προφίλ. Αν είναι σκόπιμα νέος τύπος, εντάξει.`);
 }
 const sum = rows.reduce((s, r) => s + r.marks, 0);
+fractions(rows.map(r => [r.id, r.marks]));
 const themes = {}; rows.forEach(r => (themes[r.id[0]] = themes[r.id[0]] || []).push(r));
 const tm = l => l.reduce((s, r) => s + r.marks, 0);
 const avg = l => { const v = l.filter(r => r.level); const w = tm(v); return w ? v.reduce((s, r) => s + r.marks * r.level, 0) / w : 0; };
@@ -174,7 +199,7 @@ if (meta['θεματα']) {
   else ks.forEach((k, i) => { if (Math.abs(tm(themes[k]) - w[i]) > 1e-6) errors.push(`Θέμα ${k}: ${r1(tm(themes[k]))} μονάδες αντί για ${r1(w[i])}.`); });
 }
 if (examFile) {
-  const m = marksIn(read(examFile));
+  const m = marksIn(read(examFile), seen);
   if (!m.size) errors.push('Δεν βρέθηκαν μονάδες στις εκφωνήσεις.');
   for (const r of rows) {
     const x = m.get(r.id);
@@ -240,12 +265,14 @@ else {
     if (ab.length > 2) notes.push(`Η παράγραφος ${u} εξετάζεται σε ${ab.length} ερωτήματα των Α και Β (${ab.map(r => r.id).join(', ')}).`);
   }
   if (examFile) {
-    const code = P((read(examFile).match(/```[^\n]*\n[\s\S]*?```/g) || []).filter(b => !/^```(tikz|text|latex)/.test(b)).join('\n').replace(/'[^'\n]*'|"[^"\n]*"|!.*$/gm, ''));
-    const has = u => set.has(u), any8 = has('8.1') || has('8.2');
+    const raw = read(examFile), blocks = raw.match(/```[^\n]*\n[\s\S]*?```/g) || [], prose = raw.replace(/```[\s\S]*?```/g, '');
+    const inline = [...(prose.match(/`[^`\n]+`/g) || []).map(x => x.slice(1, -1)), ...(prose.match(/[Α-ΩΆ-ΏA-Z_][Α-ΩΆ-ΏA-Z_0-9]*\[\s*\d+(\s*,\s*\d+)?\s*\]/g) || [])];
+    const code = P(blocks.filter(b => !/^```(tikz|text|latex)/.test(b)).concat(inline).join('\n').replace(/'[^'\n]*'|"[^"\n]*"|!.*$/gm, ''));
+    const has = u => set.has(u);
     const W = w => new RegExp(`(^|[^α-ωa-z_0-9])(${w})(?![α-ωa-z_0-9])`, 'm');
     const rules = [
-      ['επιλογή (ΑΝ)', W('αν'), has('8.1') || (!any8 && has('2.4.2'))], ['ΕΠΙΛΕΞΕ', W('επιλεξε'), has('Σ3.1') || has('8.1')],
-      ['επανάληψη', W('για|οσο|μεχρισ_οτου|αρχη_επαναληψησ'), has('8.2') || (!any8 && has('2.4.5'))],
+      ['επιλογή (ΑΝ)', W('αν'), has('8.1') || has('2.4.2')], ['ΕΠΙΛΕΞΕ', W('επιλεξε'), has('Σ3.1') || has('8.1')],
+      ['επανάληψη', W('για|οσο|μεχρισ_οτου|αρχη_επαναληψησ'), has('8.2') || has('2.4.5')],
       ['πίνακα', /[α-ωa-z_0-9]\[/, has('9.1') || has('3.3')], ['δισδιάστατο πίνακα', /[α-ωa-z_0-9]\[[^\]\n]*,/, has('9.3')],
       ['υποπρόγραμμα', W('συναρτηση|διαδικασια|καλεσε'), leaves('10').some(has)],
     ];
