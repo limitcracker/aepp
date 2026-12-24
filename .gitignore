@@ -2,7 +2,6 @@
 aepp/scripts/lib/glossajs.cjs
 # Τα έτοιμα πακέτα περιέχουν τον js-glossa.
 *.skill
-# Θέματα εξετάσεων: δεν δημοσιεύονται.
-/themata/
+# Τα θέματα δημοσιεύονται σε Markdown (panelladikes/), όχι τα αρχικά PDF.
 *.pdf
 node_modules/
