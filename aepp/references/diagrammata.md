@@ -1,6 +1,6 @@
 # Διαγράμματα ροής
 
-Περιεχόμενα: κανόνες, σχεδίαση, δέντρα και γράφοι, από διάγραμμα σε ΓΛΩΣΣΑ, λύση με πίνακα τιμών, ασκήσεις.
+Περιεχόμενα: κανόνες, σχεδίαση, δέντρα και γράφοι, διαγράμματα κλάσεων, από διάγραμμα σε ΓΛΩΣΣΑ, λύση με πίνακα τιμών, ασκήσεις.
 
 Πρότυπο είναι το **aepp-flow v1.5**: το στιλ στο `assets/aepp-flow.sty` και οι κανόνες παρακάτω. Αν ο εκπαιδευτικός δώσει νεότερο στιλ ή κανόνες, ισχύουν εκείνα.
 
@@ -203,6 +203,70 @@ node scripts/tikz-check.cjs diagramma.tex
   \draw[arr] (k2) -- (k4);
   \draw[arr] (k2) -- (k5);
   \draw[arr] (k3) -- (k6);
+\end{tikzpicture}
+```
+
+## Διαγράμματα κλάσεων
+
+Τι μπαίνει σε κάθε κλάση το λέει το `methodologia.md`, ενότητα 9. Για το σχέδιο:
+
+- **Κάθε κλάση φαίνεται ως ένα ενιαίο ορθογώνιο.** Ο τίτλος και το σώμα έχουν ακριβώς το ίδιο πλάτος και ακουμπούν: το σώμα μπαίνει με `anchor=north` στο `(τίτλος.south)`, ποτέ με δικές του συντεταγμένες. Δώσε πλάτος που χωρά τη μεγαλύτερη ιδιότητα, αλλιώς το TikZ πλαταίνει μόνο το σώμα.
+- **Οι ιδιότητες αρχίζουν από την αριστερή πλευρά.** Σκέτο `align=left` δεν αρκεί, θέλει και `text width`.
+- **Κάθε ιδιότητα τελειώνει με άνω και κάτω τελεία**: `Όνομα:`. Οι μέθοδοι γράφονται με `()`.
+- Διακεκομμένη γραμμή χωρίζει ιδιότητες και μεθόδους, από άκρη σε άκρη, δεμένη στο σώμα και χωρίς να ακουμπά κείμενο. Μένει και όταν δεν υπάρχουν μέθοδοι.
+- Το βέλος της κληρονομικότητας πάει από τις υποκλάσεις στη γονική. Οι γραμμές των υποκλάσεων ενώνονται σε μία οριζόντια και από εκεί ανεβαίνει ένα βέλος.
+
+```latex
+\begin{tikzpicture}[
+  aepp,
+  clsTitle/.style={
+    rectangle, draw=black, line width=1.1pt, fill=white,
+    minimum width=6.2cm, minimum height=0.8cm,
+    inner xsep=8pt, align=center, font=\small\bfseries
+  },
+  clsBody/.style={
+    rectangle, draw=black, line width=1.1pt, fill=white,
+    minimum width=6.2cm, text width=5.6cm,
+    inner xsep=8pt, inner ysep=8pt,
+    align=left, anchor=north, font=\small
+  }
+]
+  % --- ΑΤΟΜΟ ---
+  \node[clsTitle] (sup_name) at (0, 4.0) {ΑΤΟΜΟ};
+  \node[clsBody, minimum height=3.2cm] (sup_prop) at (sup_name.south) {%
+    Όνομα:\\
+    Επώνυμο:\\
+    ΌνομαΠατέρα:\\
+    Διεύθυνση:\\
+    Τηλέφωνο:\\[0.65cm]
+  };
+  \draw[dashed, line width=0.9pt]
+    ([yshift=0.5cm]sup_prop.south west) -- ([yshift=0.5cm]sup_prop.south east);
+
+  % --- ΕΚΠΑΙΔΕΥΤΙΚΟΣ ---
+  \node[clsTitle] (ekp_name) at (-4.0, -1.2) {ΕΚΠΑΙΔΕΥΤΙΚΟΣ};
+  \node[clsBody, minimum height=2.6cm] (ekp_prop) at (ekp_name.south) {%
+    ΑριθμόςΜητρώουΕκπαιδευτικού:\\
+    Ειδικότητα:\\
+    ΗμερομηνίαΔιορισμού:\\[0.65cm]
+  };
+  \draw[dashed, line width=0.9pt]
+    ([yshift=0.5cm]ekp_prop.south west) -- ([yshift=0.5cm]ekp_prop.south east);
+
+  % --- ΜΑΘΗΤΗΣ ---
+  \node[clsTitle] (math_name) at (4.0, -1.2) {ΜΑΘΗΤΗΣ};
+  \node[clsBody, minimum height=2.6cm] (math_prop) at (math_name.south) {%
+    ΑριθμόςΜητρώουΜαθητή:\\
+    ΗμερομηνίαΕγγραφής:\\
+    ΤάξηΕγγραφής:\\[0.65cm]
+  };
+  \draw[dashed, line width=0.9pt]
+    ([yshift=0.5cm]math_prop.south west) -- ([yshift=0.5cm]math_prop.south east);
+
+  % --- Σχέση κληρονομικότητας ---
+  \coordinate (join) at (0, -0.3);
+  \draw[line] (ekp_name.north) -- (-4.0, -0.3) -- (4.0, -0.3) -- (math_name.north);
+  \draw[arr]  (join) -- (sup_prop.south);
 \end{tikzpicture}
 ```
 
