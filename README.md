@@ -24,6 +24,6 @@ node setup.mjs
 |---|---|
 | `aepp/SKILL.md` | Οι βασικές οδηγίες του skill |
 | `aepp/references/` | Ύλη, ΓΛΩΣΣΑ, μεθοδολογία, τύποι ερωτήσεων, διαγράμματα |
-| `aepp/scripts/` | `glossa.cjs` για εκτέλεση και πίνακες τιμών, `flow.cjs` για διαγράμματα |
+| `aepp/scripts/` | `glossa.cjs` για εκτέλεση και πίνακες τιμών, `flow.cjs` για διαγράμματα, `tikz-check.cjs` για έλεγχο TikZ γραμμένου με το χέρι |
 | `aepp/assets/` | `aepp-flow.sty`, το στιλ των διαγραμμάτων για LaTeX |
 | `evals/` | Δοκιμαστικά αιτήματα για τον έλεγχο του skill |
