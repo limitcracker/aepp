@@ -8,7 +8,8 @@
  *   --blank 3,5       κενά (1), (2)... στα σχήματα 3 και 5, για ασκήσεις συμπλήρωσης
  *   --print ΛΕΞΗ      λέξη για το ΓΡΑΨΕ (προεπιλογή Εμφάνισε)
  *
- * Η διάταξη υπολογίζεται εδώ. Στο τέλος ελέγχεται ότι καμία γραμμή δεν κόβει σχήμα ή άλλη γραμμή.
+ * Η διάταξη υπολογίζεται εδώ. Στο τέλος ελέγχεται ότι καμία γραμμή δεν κόβει σχήμα ή άλλη γραμμή,
+ * ότι οι ετικέτες ΑΛΗΘΗΣ, ΨΕΥΔΗΣ δεν ακουμπούν τίποτα και ότι οι συνθήκες δεν ακουμπούν τον ρόμβο.
  * Κωδικοί εξόδου: 0 σωστό, 1 σφάλμα στον κώδικα ή στη διάταξη, 2 λάθος χρήση.
  */
 const fs = require("fs");
@@ -135,6 +136,10 @@ const W = { " ": 348, "'": 306, '"': 521, "(": 457, ")": 457, "*": 523, "+": 838
 const cw = (c) => W[c] || W[c.normalize("NFD")[0]] || (/\d/.test(c) ? 696 : /\p{Lu}/u.test(c) ? 830 : 700);
 const EM = 0.3175, LH = 0.42; // \small στα 10pt = 9pt
 const tw = (s) => ([...s].reduce((a, c) => a + cw(c), 0) / 1000) * EM;
+// WIDE: περιθώριο για γραμματοσειρές λίγο πλατύτερες από την DejaVu (π.χ. Verdana).
+// TXH: μισό ύψος γραμμής κειμένου. CLEAR: ελάχιστη απόσταση συνθήκης από την πλευρά του ρόμβου.
+// LX, LH0, LV, CAP: θέση και ύψος των ετικετών ΑΛΗΘΗΣ, ΨΕΥΔΗΣ.
+const WIDE = 1.06, TXH = 0.15, CLEAR = 0.15, LX = 0.12, LH0 = 0.12, LV = 0.38, CAP = 0.21;
 // Αναδίπλωση μεγάλου κειμένου, ποτέ μέσα σε εισαγωγικά.
 function wrap(s, max) {
   if (tw(s) <= max) return [s];
@@ -142,17 +147,30 @@ function wrap(s, max) {
   for (const k of toks) { const c = out[out.length - 1], j = c ? c + " " + k : k; if (c && tw(j) > max) out.push(k); else out[out.length - 1] = j; }
   return out;
 }
+// Οι συνθήκες κόβονται πρώτα πριν από ΚΑΙ, Η, ώστε κάθε σύγκριση να μένει ολόκληρη.
+function wrapCond(s, max) {
+  if (tw(s) <= max) return [s];
+  const toks = s.match(/(?:'[^']*'|"[^"]*"|[^\s'"])+/g) || [s], parts = [[]];
+  for (const k of toks) { if (/^(ΚΑΙ|Η)$/.test(norm(k)) && parts[parts.length - 1].length) parts.push([]); parts[parts.length - 1].push(k); }
+  const out = [];
+  for (const p of parts.map((x) => x.join(" "))) { const j = out.length ? out[out.length - 1] + " " + p : p; if (out.length && tw(j) <= max) out[out.length - 1] = j; else out.push(...wrap(p, max + 1)); }
+  return out;
+}
 const nodes = [], edges = [], bars = [], merges = [];
 function shape(k, s) {
-  const lines = wrap(s, k === "cond" ? 4.2 : 6.2), w = Math.max(...lines.map(tw)), h = lines.length * LH;
-  if (k === "cond") { const H = Math.max((w + 0.25) / 2 + h, 1.1), Hh = H / 2; return { k, lines, w: 2 * H, h: 2 * Hh }; }
+  const lines = k === "cond" ? wrapCond(s, 4.2) : wrap(s, 6.2), w = Math.max(...lines.map(tw)), h = lines.length * LH;
+  if (k === "cond") { 
+    // Λόγος πλευρών 2:1. Κάθε γραμμή κειμένου μένει τουλάχιστον CLEAR μέσα από τις πλευρές.
+    const H = Math.max(1.1, ...lines.map((t, i) => (tw(t) * WIDE) / 2 + 2 * (Math.abs((i - (lines.length - 1) / 2) * LH) + TXH) + CLEAR * Math.sqrt(5)));
+    return { k, lines, w: 2 * H, h: H };
+  }
   if (k === "io") { const H = Math.max(0.75, h + 0.3), sl = 0.364 * H; return { k, lines, w: Math.max(3, w + 0.35 + 2 * sl), h: H, sl }; }
   if (k === "term") return { k, lines, w: Math.max(2.2, w * 1.42 + 0.3), h: 0.75 };
   return { k, lines, w: Math.max(2.4, w + 0.4), h: Math.max(0.75, h + 0.3) };
 }
 
 /* ---------- Διάταξη ---------- */
-const GAP = 0.65, LANE = 1.2, LBL = 1.75, r = (v) => Math.round(v * 100) / 100;
+const GAP = 0.65, LANE = 1.2, LBL = 2, r = (v) => Math.round(v * 100) / 100;
 // Τα κενά ορίζονται με τη σειρά που εμφανίζονται τα σχήματα στον κώδικα.
 let counter = 1; // το 1 είναι η Αρχή
 function prep(list) {
@@ -203,7 +221,7 @@ function place(list, x) {
       continue;
     }
     // Βρόχοι: το σημείο συνένωσης μπαίνει πάνω από τον ρόμβο ή πάνω από την πρώτη εντολή.
-    y -= 0.55; const m = { x, y, id: merges.length + 1 }; merges.push(m);
+    y -= pend && pend.v ? 0.85 : 0.55; const m = { x, y, id: merges.length + 1 }; merges.push(m);
     arrive(x, y, { m }); pend = { from: { m }, pts: [[x, y]] };
     if (edges.length) edges[edges.length - 1].plain = true;
     if (b.k === "while") {
@@ -246,6 +264,26 @@ for (let i = 0; i < segs.length; i++) for (let j = 0; j < i; j++) {
 }
 for (let i = 0; i < nodes.length; i++) for (let j = 0; j < i; j++) { const a = nodes[i], b = nodes[j]; if (Math.abs(a.x - b.x) < (a.w + b.w) / 2 - E && a.top > b.bot + E && b.top > a.bot + E) problems.push(`τα σχήματα «${a.full}» και «${b.full}» επικαλύπτονται`); }
 
+// Ετικέτες και κείμενα συνθηκών: ορθογώνια που δεν πρέπει να ακουμπούν τίποτα.
+const inside = (n, px, py) => (n.k === "cond" ? Math.abs(px - n.x) / (n.w / 2) + Math.abs(py - n.y) / (n.h / 2) < 1 : Math.abs(px - n.x) < n.w / 2 && Math.abs(py - n.y) < n.h / 2);
+const labels = edges.filter((e) => e.label).map((e) => {
+  const [px, py] = e.pts[0], w = tw(e.label) * (0.282 / EM) * WIDE;
+  const q = e.v ? [px + LX, px + LX + w, py - LV, py - LV + CAP] : e.side > 0 ? [px + LX, px + LX + w, py + LH0, py + LH0 + CAP] : [px - LX - w, px - LX, py + LH0, py + LH0 + CAP];
+  return { e, q };
+});
+for (const { e, q } of labels) {
+  const [x0, x1, y0, y1] = [q[0] - 0.04, q[1] + 0.04, q[2] - 0.04, q[3] + 0.04];
+  // Το πλησιέστερο σημείο του ορθογωνίου προς το κέντρο κάθε σχήματος.
+  for (const n of nodes) if (inside(n, Math.min(Math.max(n.x, x0), x1), Math.min(Math.max(n.y, y0), y1))) problems.push(`η ετικέτα ${e.label} ακουμπά το σχήμα «${n.full}»`);
+  for (const s of segs) { const g = rng(s); if (x1 > g[0] && x0 < g[1] && y1 > g[2] && y0 < g[3]) problems.push(`γραμμή περνά πάνω από ετικέτα ${e.label}`); }
+  for (const o of labels) if (o.e !== e && x1 > o.q[0] && x0 < o.q[1] && y1 > o.q[2] && y0 < o.q[3]) problems.push("δύο ετικέτες επικαλύπτονται");
+}
+for (const n of nodes) if (n.k === "cond") n.lines.forEach((t, i) => {
+  // Απόσταση της γωνίας κάθε γραμμής κειμένου από την πλευρά του ρόμβου.
+  const cy = Math.abs((i - (n.lines.length - 1) / 2) * LH) + TXH, cx = (tw(t) * WIDE) / 2, a = n.w / 2, b = n.h / 2;
+  if (((1 - cx / a - cy / b) * a * b) / Math.hypot(a, b) < CLEAR - 1e-6) problems.push(`η συνθήκη «${n.full}» ακουμπά τον ρόμβο`);
+});
+
 /* ---------- SVG ---------- */
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const U = 40, minX = -Math.max(box.L, 1.2) - 0.5, maxX = Math.max(box.R, 1.2) + 0.5, X = (v) => r((v - minX) * U), Y = (v) => r((0.4 - v) * U);
@@ -265,7 +303,7 @@ for (const n of nodes) {
 svg.push(`</g><g font-size="${r(EM * U)}" text-anchor="middle">`);
 for (const n of nodes) n.lines.forEach((t, i) => svg.push(`<text x="${X(n.x)}" y="${r(Y(n.y) + (i - (n.lines.length - 1) / 2) * LH * U + EM * U * 0.36)}">${esc(t)}</text>`));
 svg.push(`</g><g font-size="${r(0.282 * U)}">`);
-for (const e of edges) if (e.label) { const [px, py] = e.pts[0]; svg.push(e.v ? `<text x="${X(px + 0.12)}" y="${Y(py - 0.38)}">${e.label}</text>` : `<text x="${X(px + 0.08 * e.side)}" y="${Y(py + 0.12)}" text-anchor="${e.side > 0 ? "start" : "end"}">${e.label}</text>`); }
+for (const e of edges) if (e.label) { const [px, py] = e.pts[0]; svg.push(e.v ? `<text x="${X(px + LX)}" y="${Y(py - LV)}">${e.label}</text>` : `<text x="${X(px + LX * e.side)}" y="${Y(py + LH0)}" text-anchor="${e.side > 0 ? "start" : "end"}">${e.label}</text>`); }
 svg.push("</g></svg>");
 fs.writeFileSync(opt.out + ".svg", svg.join("\n"));
 
@@ -278,14 +316,16 @@ for (const n of nodes) T.push(`  \\node (n${n.id}) [${n.k}, minimum width=${r(n.
 T.push("  % Σημεία συνένωσης βρόχων"); for (const m of merges) T.push(`  \\coordinate (m${m.id}) at ${C([m.x, m.y])};`);
 T.push("  % Τέλος επιλογής"); for (const b of bars) T.push(Math.abs(b.x) < 1e-6 ? `  \\EndIfBar{b${b.id}l}{b${b.id}m}{b${b.id}r}{${r(b.d)}}{${r(b.y)}}` : `  \\coordinate (b${b.id}l) at ${C([b.x - b.d, b.y])}; \\coordinate (b${b.id}m) at ${C([b.x, b.y])}; \\coordinate (b${b.id}r) at ${C([b.x + b.d, b.y])}; \\draw[line] (b${b.id}l) -- (b${b.id}r);`);
 T.push("  % Ροή");
+// Οι ετικέτες μπαίνουν σε ρητή θέση δίπλα στην κορυφή, ώστε να μην πέφτουν πάνω σε σχήμα όταν η γραμμή είναι κοντή.
+const lab = (e) => { if (!e.label) return ""; const [px, py] = e.pts[0]; return ` \\node[font=\\footnotesize\\bfseries, inner sep=0pt, anchor=base ${e.v || e.side > 0 ? "west" : "east"}] at ${C(e.v ? [px + LX, py - LV] : [px + LX * e.side, py + LH0])} {${e.label}};`; };
 for (const e of edges) {
   const f = ref(e.from), t = ref(e.to), mid = e.pts.slice(1, -1), st = e.plain ? "line" : "arr";
   if (e.kind === "ret" && !e.label && e.from.a === "south") T.push(`  \\WrapReturnRight{${f}}{${t}}{${r(e.by)}}{${r(e.lane)}}`);
-  else if (e.kind === "false" && e.to.n) T.push(`  \\WrapFalseLeft{${f}}{${t}}{${r(e.lane)}}{${r(e.by)}}{${e.label}}`);
+  else if (e.kind === "false" && e.to.n) T.push(`  \\WrapFalseLeft{${f}}{${t}}{${r(e.lane)}}{${r(e.by)}}{}${lab(e)}`);
   else {
     let s = `  \\draw[${st}] (${f})`;
     mid.forEach((p) => (s += ` -- ${C(p)}`)); s += ` -- (${t});`;
-    if (e.label) { const [px, py] = e.pts[0]; s += e.v ? ` \\node[font=\\footnotesize\\bfseries, anchor=west] at ${C([px, py - 0.3])} {${e.label}};` : ` \\node[font=\\footnotesize\\bfseries, anchor=south ${e.side > 0 ? "west" : "east"}, inner sep=2pt] at ${C([px, py])} {${e.label}};`; }
+    s += lab(e);
     T.push(s);
   }
 }
