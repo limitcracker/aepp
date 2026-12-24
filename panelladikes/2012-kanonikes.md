@@ -11,7 +11,6 @@ points_total: 100
 source_themata: aepp-kanonikes-2012-themata.pdf
 source_lyseis: aepp-kanonikes-2012-lyseis.pdf
 solution_type: ενδεικτικές λύσεις
-solution_source: φροντιστήριο Κελάφας (logo/watermark στις σελίδες του PDF λύσεων)
 language: el
 
 ---
@@ -459,7 +458,6 @@ min ← Σ[1]
 ## Σημειώσεις μετατροπής
 
 - Αφαιρέθηκαν τα επίσημα headers/footers σελίδων («ΑΡΧΗ/ΤΕΛΟΣ ΝΗΣ ΣΕΛΙΔΑΣ») και η σελίδα οδηγιών προς εξεταζομένους.
-- Το logo/watermark του φροντιστηρίου Κελάφας στο PDF λύσεων είναι μόνο εικόνες και δεν μπήκε στο κείμενο· καταγράφεται στο front matter ως provenance.
 - Κανονικοποιήθηκαν glyph υποκαταστάσεις της εξαγωγής: U+2206 → `Δ`, U+2126 → `Ω`, U+00C5 και ιδιωτικός χαρακτήρας U+F0DF → `←`.
 - Στις λύσεις κανονικοποιήθηκαν στοίχιση, κεφαλαιοποίηση και τονισμός εντολών της ΓΛΩΣΣΑΣ χωρίς αλλαγή λογικής.
 - Το σχήμα του πίνακα Α3 και ο πίνακας κατηγοριών του Θέματος Γ έγιναν Markdown tables· το διάγραμμα ροής του Β2 μεταγράφηκε σε TikZ fragment (fence tikz, AEPP Flowchart Ruleset v1.5, κοινό preamble στο aepp-tikz-preamble.tex) από την οπτική μορφή του PDF.
