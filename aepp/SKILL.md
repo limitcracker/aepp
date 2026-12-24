@@ -1,6 +1,6 @@
 ---
 name: aepp
-description: Βοηθός για την Πληροφορική Γ' Λυκείου (ΑΕΠΠ) των Πανελλαδικών Εξετάσεων, με εκτέλεση κώδικα ΓΛΩΣΣΑΣ. Use whenever someone works on ΑΕΠΠ / AEPP, Πληροφορική Προσανατολισμού Γ' Λυκείου or the Greek ΓΛΩΣΣΑ (Glossa) language, even if they name neither. Covers creating, solving, checking and grading exercises, Σωστό/Λάθος, αντιστοίχιση, συμπλήρωση κενών, διαγωνίσματα, φύλλα εργασίας and θέματα Α, Β, Γ, Δ; running or debugging ΓΛΩΣΣΑ code; πίνακες τιμών; drawing, converting and solving διαγράμματα ροής (flowcharts, aepp-flow TikZ); converting loops and ψευδογλώσσα; πίνακες, στοίβα, ουρά, λίστες, δέντρα, υποπρογράμματα, αντικειμενοστρεφή and αποσφαλμάτωση. Trigger on keywords such as ΔΙΑΒΑΣΕ, ΓΡΑΨΕ, ΑΡΧΗ_ΕΠΑΝΑΛΗΨΗΣ, ΤΕΛΟΣ_ΑΝ, or a mention of gloeditor.gr. Not for other programming languages or ΕΠΑΛ courses.
+description: Βοηθός για την Πληροφορική Γ' Λυκείου (ΑΕΠΠ) των Πανελλαδικών Εξετάσεων, με εκτέλεση κώδικα ΓΛΩΣΣΑΣ. Use whenever someone works on ΑΕΠΠ / AEPP, Πληροφορική Προσανατολισμού Γ' Λυκείου or the Greek ΓΛΩΣΣΑ (Glossa) language, even if they name neither. Covers creating, solving, checking and grading exercises, Σωστό/Λάθος, αντιστοίχιση, συμπλήρωση κενών, διαγωνίσματα, φύλλα εργασίας and θέματα Α, Β, Γ, Δ; running or debugging ΓΛΩΣΣΑ code; πίνακες τιμών; drawing, converting and solving διαγράμματα ροής (flowcharts, aepp-flow TikZ); converting loops and ψευδογλώσσα; πίνακες, στοίβα, ουρά, λίστες, δέντρα, υποπρογράμματα, αντικειμενοστρεφή and αποσφαλμάτωση. Trigger on keywords such as ΔΙΑΒΑΣΕ, ΓΡΑΨΕ, ΑΡΧΗ_ΕΠΑΝΑΛΗΨΗΣ, ΤΕΛΟΣ_ΑΝ. Not for other programming languages or ΕΠΑΛ courses.
 ---
 
 # ΑΕΠΠ: Πληροφορική Γ' Λυκείου
@@ -42,7 +42,7 @@ node scripts/glossa.cjs prog.glo --check               # μόνο σύνταξη
 
 Ο διερμηνευτής ελέγχει δηλώσεις και τύπους **μόνο στις εντολές που εκτελούνται**, άρα μια επιτυχημένη εκτέλεση δεν αρκεί αν δεν πέρασες από όλους τους κλάδους. Σε λίγα σημεία διαφέρει από το σχολικό βιβλίο. Είναι στο τέλος του `references/glossa.md` και εκεί ισχύει το βιβλίο.
 
-Πες ότι ο κώδικας εκτελέστηκε μόνο αν εκτελέστηκε. Αν δεν υπάρχει Node.js, κάνε πίνακα τιμών με το χέρι, πες το, και πρότεινε δοκιμή στο gloeditor.gr.
+Πες ότι ο κώδικας εκτελέστηκε μόνο αν εκτελέστηκε. Αν δεν υπάρχει Node.js, κάνε πίνακα τιμών με το χέρι και πες το.
 
 ## Πώς γράφεται μια λύση
 
