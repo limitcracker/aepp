@@ -10,7 +10,7 @@
  *
  * Η διάταξη υπολογίζεται εδώ. Στο τέλος ελέγχεται ότι καμία γραμμή δεν κόβει σχήμα ή άλλη γραμμή,
  * ότι οι ετικέτες ΑΛΗΘΗΣ, ΨΕΥΔΗΣ δεν ακουμπούν τίποτα, ότι οι συνθήκες δεν ακουμπούν τον ρόμβο
- * και ότι πριν από κάθε αιχμή φαίνεται γραμμή.
+ * ότι πριν από κάθε αιχμή φαίνεται γραμμή και ότι κάθε βέλος μπαίνει από πάνω στο σχήμα.
  * Κωδικοί εξόδου: 0 σωστό, 1 σφάλμα στον κώδικα ή στη διάταξη, 2 λάθος χρήση.
  */
 const fs = require("fs");
@@ -72,7 +72,7 @@ function caseCond(expr, list) {
 }
 function chain(branches, otherwise) {
   let tail = otherwise || [];
-  for (let i = branches.length - 1; i >= 0; i--) tail = [{ k: "if", c: branches[i].c, yes: branches[i].b, no: tail }];
+  for (let i = branches.length - 1; i >= 0; i--) tail = [{ k: "if", c: branches[i].c, yes: branches[i].b, no: tail, elif: i > 0 }];
   return tail[0];
 }
 function simple(t, n, no) {
@@ -178,6 +178,8 @@ function shape(k, s) {
 // TIP: μήκος αιχμής. SHAFT: ελάχιστη γραμμή που φαίνεται πριν από κάθε αιχμή.
 // JOIN: από το σημείο όπου επιστρέφει ένας βρόχος ως το επόμενο σχήμα, ώστε οι δύο αιχμές να μην πέφτουν η μία πάνω στην άλλη.
 // OVER: πόσο προεξέχει η γραμμή του ΤΕΛΟΣ_ΑΝ από τα δύο βέλη που πέφτουν πάνω της.
+// STEP, DROP: κλιμάκωση παράλληλων εξόδων και απόσταση του ΤΕΛΟΣ_ΑΝ από το κέντρο της χαμηλότερης.
+const STEP = 1, DROP = 1.6;
 const GAP = 0.75, TIP = 0.28, SHAFT = 0.4, JOIN = 0.95, OVER = 0.3, LANE = 1.2, LBL = 2, r = (v) => Math.round(v * 100) / 100;
 // Τα κενά ορίζονται με τη σειρά που εμφανίζονται τα σχήματα στον κώδικα.
 let counter = 1; // το 1 είναι η Αρχή
@@ -190,6 +192,11 @@ function prep(list) {
     else b.sh = mk(b.k, b.s);
   }
 }
+// ΑΛΛΙΩΣ_ΑΝ και ΕΠΙΛΕΞΕ: όλοι οι κλάδοι καταλήγουν στην ίδια γραμμή ΤΕΛΟΣ_ΑΝ.
+const chained = (b) => b.no.length === 1 && b.no[0].elif;
+// Έξοδος: κλάδος χωρίς άλλη επιλογή, που αρχίζει με παραλληλόγραμμο ή ορθογώνιο.
+const isExit = (arm) => arm.length > 0 && !arm.some((q) => q.k === "if") && (arm[0].k === "io" || arm[0].k === "proc");
+const exitsOf = (b) => [b.yes, b.no].reduce((a, arm) => a + (isExit(arm) ? 1 : arm.filter((q) => q.k === "if").reduce((c, q) => c + exitsOf(q), 0)), 0);
 function measure(list) {
   let L = 0, R = 0;
   for (const b of list) {
@@ -198,17 +205,24 @@ function measure(list) {
     else if (b.k === "until") { const m = measure(b.b); b.lane = [0, Math.max(m.R + LANE, h + LBL)]; l = Math.max(m.L, h); q = b.lane[1]; }
     else if (b.k === "if") {
       const y = measure(b.yes), n = measure(b.no);
-      b.d = r(Math.max(h + LBL, y.L + 0.6, n.R + 0.6)); l = b.d + Math.max(n.L, OVER); q = b.d + Math.max(y.R, OVER);
+      b.d = r(chained(b) ? Math.max(h + LBL, (y.L + n.R + 0.6) / 2) : Math.max(h + LBL, y.L + 0.6, n.R + 0.6)); l = b.d + Math.max(n.L, OVER); q = b.d + Math.max(y.R, OVER);
     }
     L = Math.max(L, l); R = Math.max(R, q);
   }
   return { L, R };
 }
+let stair = null, step = false; // stair: οι παράλληλες έξοδοι που έχουν ήδη μπει στην ίδια επιλογή
 let y = 0, pend = null; // pend: η ακμή που περιμένει προορισμό
 const arrive = (x, yy, to) => { if (!pend) return; pend.pts.push([x, yy]); pend.to = to; edges.push(pend); pend = null; };
 function put(sh, x, gap = GAP) {
   if (pend && pend.from.m) gap = JOIN;
   if (pend) y -= pend.label === "ΑΛΗΘΗΣ" && pend.v ? gap + 0.3 : gap;
+  if (step && stair) {
+    // Κατεβαίνει όσο χρειάζεται, ώστε να απέχει τουλάχιστον STEP από κάθε άλλη έξοδο.
+    for (let moved = true; moved; ) { moved = false; for (const s of stair) if (y > s.top - Math.max(STEP, s.h + 0.25) + 1e-6 && y < s.top + Math.max(STEP, sh.h + 0.25) - 1e-6) { y = s.top - Math.max(STEP, s.h + 0.25); moved = true; } }
+    stair.push({ top: y, h: sh.h });
+  }
+  step = false;
   const n = { ...sh, x, top: y, y: y - sh.h / 2, bot: y - sh.h }; nodes.push(n);
   arrive(x, y, { n, a: "north" }); y = n.bot;
   pend = { from: { n, a: "south" }, pts: [[x, y]] };
@@ -218,18 +232,28 @@ function place(list, x) {
   for (const b of list) {
     if (b.k === "io" || b.k === "proc") { put(b.sh, x); continue; }
     if (b.k === "if") {
-      const n = put(b.sh, x, 0.8), y0 = n.y, ends = []; let low = y;
-      for (const [side, arm, label] of [[1, b.yes, "ΑΛΗΘΗΣ"], [-1, b.no, "ΨΕΥΔΗΣ"]]) {
-        const ax = x + side * b.d; y = n.bot + 0.35;
-        pend = { from: { n, a: side > 0 ? "east" : "west" }, pts: [[x + (side * n.w) / 2, y0], [ax, y0]], label, side };
-        place(arm, ax); ends.push(pend); low = Math.min(low, y);
+      const many = exitsOf(b) > 2, own = many && !stair, first = nodes.length, ends = []; let low = Infinity;
+      if (own) stair = [];
+      for (let q = b, qx = x; q; ) {
+        const n = put(q.sh, qx, 0.8); let next = null, nx = qx; low = Math.min(low, y);
+        for (const [side, arm, label] of [[1, q.yes, "ΑΛΗΘΗΣ"], [-1, q.no, "ΨΕΥΔΗΣ"]]) {
+          const ax = qx + side * q.d; y = n.bot + 0.35;
+          pend = { from: { n, a: side > 0 ? "east" : "west" }, pts: [[qx + (side * n.w) / 2, n.y], [ax, n.y]], label, side };
+          if (side < 0 && chained(q)) { next = arm[0]; nx = ax; continue; }
+          step = isExit(arm); place(arm, ax); step = false;
+          ends.push({ e: pend, x: ax }); low = Math.min(low, y);
+        }
+        q = next; qx = nx;
       }
-      y = low - GAP; const bar = { x, d: b.d, y, id: bars.length + 1 }; bars.push(bar);
-      ends.forEach((e, i) => { pend = e; arrive(x + (i ? -b.d : b.d), y, { bar, a: i ? "l" : "r" }); });
+      if (own) stair = null;
+      y = low - GAP; if (many) y = Math.min(y, ...nodes.slice(first).map((n) => n.y - DROP));
+      const ex = ends.map((q) => q.x), bar = { x, l: Math.min(...ex), r: Math.max(...ex), ex, y, id: bars.length + 1 }; bars.push(bar);
+      ends.forEach((q, i) => { pend = q.e; arrive(q.x, y, { bar, a: "e" + i }); });
       pend = { from: { bar, a: "m" }, pts: [[x, y]] };
       continue;
     }
     // Βρόχοι: το σημείο συνένωσης μπαίνει πάνω από τον ρόμβο ή πάνω από την πρώτη εντολή.
+    const outer = stair; stair = null; step = false;
     y -= pend && pend.v ? 0.85 : 0.55; const m = { x, y, id: merges.length + 1 }; merges.push(m);
     arrive(x, y, { m }); pend = { from: { m }, pts: [[x, y]] };
     if (edges.length) edges[edges.length - 1].plain = true;
@@ -247,6 +271,7 @@ function place(list, x) {
       edges.push({ from: { n, a: "east" }, pts: [[x + n.w / 2, n.y], [x + b.lane[1], n.y], [x + b.lane[1], m.y], [x, m.y]], to: { m }, label: "ΨΕΥΔΗΣ", side: 1 });
       pend.label = "ΑΛΗΘΗΣ"; pend.v = true;
     }
+    stair = outer;
   }
 }
 prep(tree);
@@ -259,7 +284,7 @@ pend = null;
 /* ---------- Έλεγχος διάταξης ---------- */
 const problems = [], segs = [], E = 0.02;
 edges.forEach((e, i) => { e.pts = e.pts.filter((p, j) => !j || Math.abs(p[0] - e.pts[j - 1][0]) > 1e-6 || Math.abs(p[1] - e.pts[j - 1][1]) > 1e-6); for (let j = 1; j < e.pts.length; j++) segs.push({ e: i, a: e.pts[j - 1], b: e.pts[j] }); });
-bars.forEach((b, i) => segs.push({ e: "b" + i, a: [b.x - b.d - OVER, b.y], b: [b.x + b.d + OVER, b.y] }));
+bars.forEach((b, i) => segs.push({ e: "b" + i, a: [b.l - OVER, b.y], b: [b.r + OVER, b.y] }));
 const rng = (s) => [Math.min(s.a[0], s.b[0]), Math.max(s.a[0], s.b[0]), Math.min(s.a[1], s.b[1]), Math.max(s.a[1], s.b[1])];
 for (const s of segs) {
   const [x0, x1, y0, y1] = rng(s);
@@ -277,6 +302,7 @@ for (const e of edges) if (!e.plain) {
   const [p, q] = e.pts.slice(-2), len = Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]);
   if (len < TIP + SHAFT - E) problems.push("σε ένα βέλος δεν φαίνεται η γραμμή");
   if (e.from.m && len < JOIN - E) problems.push("επιστροφή βρόχου πέφτει πάνω σε άλλη αιχμή");
+  if (e.to.n && (Math.abs(p[0] - q[0]) > 1e-6 || p[1] < q[1] || Math.abs(q[0] - e.to.n.x) > 1e-6 || Math.abs(q[1] - e.to.n.top) > 1e-6)) problems.push(`το βέλος δεν μπαίνει από πάνω στο σχήμα «${e.to.n.full}»`);
   if (e.to.bar && p[0] !== q[0]) problems.push("βέλος δεν πέφτει κάθετα στη γραμμή του ΤΕΛΟΣ_ΑΝ");
 }
 
@@ -307,7 +333,7 @@ const HT = 0.4 - y + 0.4, svg = [];
 svg.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${r((maxX - minX) * U)} ${r(HT * U)}" width="${r((maxX - minX) * U)}" height="${r(HT * U)}" font-family="'DejaVu Sans',Verdana,Arial,sans-serif" font-weight="bold">`,
   `<defs><marker id="a" viewBox="0 0 10 8" refX="10" refY="4" markerWidth="11" markerHeight="8.8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 4L0 8z"/></marker></defs><rect width="100%" height="100%" fill="#fff"/>`, `<g fill="none" stroke="#000" stroke-width="1.4">`);
 for (const e of edges) svg.push(`<path d="M${e.pts.map((p) => X(p[0]) + " " + Y(p[1])).join("L")}"${e.plain ? "" : ' marker-end="url(#a)"'}/>`);
-for (const b of bars) svg.push(`<path d="M${X(b.x - b.d - OVER)} ${Y(b.y)}H${X(b.x + b.d + OVER)}"/>`);
+for (const b of bars) svg.push(`<path d="M${X(b.l - OVER)} ${Y(b.y)}H${X(b.r + OVER)}"/>`);
 svg.push(`</g><g fill="#fff" stroke="#000" stroke-width="1.8">`);
 for (const n of nodes) {
   const l = n.x - n.w / 2, R = n.x + n.w / 2, P = (...a) => `<path d="M${a.map((p) => X(p[0]) + " " + Y(p[1])).join("L")}z"/>`;
@@ -327,10 +353,14 @@ fs.writeFileSync(opt.out + ".svg", svg.join("\n"));
 const TX = { "\\": "\\textbackslash{}", "^": "\\textasciicircum{}", "~": "\\textasciitilde{}", "'": "\\textquotesingle{}", '"': "\\textquotedbl{}" };
 const tex = (s) => s.replace(/[\\^~'"_#&%${}]/g, (c) => TX[c] || "\\" + c), C = (p) => `(${r(p[0])}, ${r(p[1])})`;
 const ref = (o) => (o.n ? `n${o.n.id}.${o.a}` : o.m ? `m${o.m.id}` : `b${o.bar.id}${o.a}`);
-const T = ["% Παράχθηκε από το scripts/flow.cjs. Μεταγλώττιση με XeLaTeX, με το aepp-flow.sty στον ίδιο φάκελο.", "\\documentclass[tikz,border=14pt]{standalone}", "\\usepackage{fontspec}", "\\setmainfont{DejaVu Sans}", "\\usepackage{aepp-flow}", "\\begin{document}", "\\begin{tikzpicture}[aepp]", "  % Σχήματα"];
-for (const n of nodes) T.push(`  \\node (n${n.id}) [${n.k}, minimum width=${r(n.w - (n.k === "io" ? 4 * n.sl : 0))}cm, minimum height=${r(n.h)}cm] at ${C([n.x, n.y])} {${n.lines.map(tex).join(" \\\\ ")}};`);
+// trapezium stretches: αλλιώς το TikZ πλαταίνει τα παραλληλόγραμμα πέρα από το πλάτος που υπολόγισε η διάταξη.
+const T = ["% Παράχθηκε από το scripts/flow.cjs. Μεταγλώττιση με XeLaTeX, με το aepp-flow.sty στον ίδιο φάκελο.", "\\documentclass[tikz,border=14pt]{standalone}", "\\usepackage{fontspec}", "\\setmainfont{DejaVu Sans}", "\\usepackage{aepp-flow}", "\\begin{document}", "\\begin{tikzpicture}[aepp, io/.append style={trapezium stretches=true}]", "  % Σχήματα"];
+for (const n of nodes) T.push(`  \\node (n${n.id}) [${n.k}, minimum width=${r(n.w)}cm, minimum height=${r(n.h)}cm] at ${C([n.x, n.y])} {${n.lines.map(tex).join(" \\\\ ")}};`);
 T.push("  % Σημεία συνένωσης βρόχων"); for (const m of merges) T.push(`  \\coordinate (m${m.id}) at ${C([m.x, m.y])};`);
-T.push("  % Τέλος επιλογής"); for (const b of bars) T.push(Math.abs(b.x) < 1e-6 ? `  \\EndIfBar{b${b.id}l}{b${b.id}m}{b${b.id}r}{${r(b.d)}}{${r(b.y)}}` : `  \\coordinate (b${b.id}l) at ${C([b.x - b.d, b.y])}; \\coordinate (b${b.id}m) at ${C([b.x, b.y])}; \\coordinate (b${b.id}r) at ${C([b.x + b.d, b.y])}; \\draw[line] (b${b.id}l) -- (b${b.id}r);`, `  \\draw[line] ([xshift=-${OVER}cm]b${b.id}l) -- ([xshift=${OVER}cm]b${b.id}r);`);
+T.push("  % Τέλος επιλογής"); for (const b of bars) {
+  T.push("  " + [...b.ex.map((v, i) => [`e${i}`, v]), ["m", b.x]].map(([k, v]) => `\\coordinate (b${b.id}${k}) at ${C([v, b.y])};`).join(" "));
+  T.push(`  \\draw[line] ${C([b.l - OVER, b.y])} -- ${C([b.r + OVER, b.y])};`);
+}
 T.push("  % Ροή");
 // Οι ετικέτες μπαίνουν σε ρητή θέση δίπλα στην κορυφή, ώστε να μην πέφτουν πάνω σε σχήμα όταν η γραμμή είναι κοντή.
 const lab = (e) => { if (!e.label) return ""; const [px, py] = e.pts[0]; return ` \\node[font=\\footnotesize\\bfseries, inner sep=0pt, anchor=base ${e.v || e.side > 0 ? "west" : "east"}] at ${C(e.v ? [px + LX, py - LV] : [px + LX * e.side, py + LH0])} {${e.label}};`; };
