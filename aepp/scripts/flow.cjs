@@ -327,13 +327,25 @@ for (const n of nodes) if (n.k === "cond") n.lines.forEach((t, i) => {
   if (((1 - cx / a - cy / b) * a * b) / Math.hypot(a, b) < CLEAR - 1e-6) problems.push(`η συνθήκη «${n.full}» ακουμπά τον ρόμβο`);
 });
 
+/* ---------- Ενιαία βέλη ---------- */
+// Η διάταξη κόβει τη γραμμή σε κάθε σημείο συνένωσης βρόχου. Εδώ τα κομμάτια ενώνονται,
+// ώστε κάθε βέλος να σχεδιάζεται μονοκόμματο ως το σχήμα και η επιστροφή να πέφτει πάνω του.
+const strokes = [];
+for (const e of edges) {
+  const p = e.from.m && strokes.find((q) => q.plain && q.to.m === e.from.m);
+  if (!p) { strokes.push({ ...e, pts: [...e.pts] }); continue; }
+  const [a, b] = p.pts.slice(-2), c = e.pts[1];
+  if ((a[0] === b[0] && b[0] === c[0]) || (a[1] === b[1] && b[1] === c[1])) p.pts.pop();
+  p.pts.push(...e.pts.slice(1)); p.to = e.to; p.plain = e.plain;
+}
+
 /* ---------- SVG ---------- */
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const U = 40, minX = -Math.max(box.L, 1.2) - 0.5, maxX = Math.max(box.R, 1.2) + 0.5, X = (v) => r((v - minX) * U), Y = (v) => r((0.4 - v) * U);
 const HT = 0.4 - y + 0.4, svg = [];
 svg.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${r((maxX - minX) * U)} ${r(HT * U)}" width="${r((maxX - minX) * U)}" height="${r(HT * U)}" font-family="'DejaVu Sans',Verdana,Arial,sans-serif" font-weight="bold">`,
   `<defs><marker id="a" viewBox="0 0 10 8" refX="10" refY="4" markerWidth="11" markerHeight="8.8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 4L0 8z"/></marker></defs><rect width="100%" height="100%" fill="#fff"/>`, `<g fill="none" stroke="#000" stroke-width="1.4">`);
-for (const e of edges) svg.push(`<path d="M${e.pts.map((p) => X(p[0]) + " " + Y(p[1])).join("L")}"${e.plain ? "" : ' marker-end="url(#a)"'}/>`);
+for (const e of strokes) svg.push(`<path d="M${e.pts.map((p) => X(p[0]) + " " + Y(p[1])).join("L")}"${e.plain ? "" : ' marker-end="url(#a)"'}/>`);
 for (const b of bars) svg.push(`<path d="M${X(b.l - OVER)} ${Y(b.y)}H${X(b.r + OVER)}"/>`);
 svg.push(`</g><g fill="#fff" stroke="#000" stroke-width="1.8">`);
 for (const n of nodes) {
@@ -365,7 +377,7 @@ T.push("  % Τέλος επιλογής"); for (const b of bars) {
 T.push("  % Ροή");
 // Οι ετικέτες μπαίνουν σε ρητή θέση δίπλα στην κορυφή, ώστε να μην πέφτουν πάνω σε σχήμα όταν η γραμμή είναι κοντή.
 const lab = (e) => { if (!e.label) return ""; const [px, py] = e.pts[0]; return ` \\node[font=\\footnotesize\\bfseries, inner sep=0pt, anchor=base ${e.v || e.side > 0 ? "west" : "east"}] at ${C(e.v ? [px + LX, py - LV] : [px + LX * e.side, py + LH0])} {${e.label}};`; };
-for (const e of edges) {
+for (const e of strokes) {
   const f = ref(e.from), t = ref(e.to), mid = e.pts.slice(1, -1), st = e.plain ? "line" : "arr";
   if (e.kind === "ret" && !e.label && e.from.a === "south") T.push(`  \\WrapReturnRight{${f}}{${t}}{${r(e.by)}}{${r(e.lane)}}`);
   else if (e.kind === "false" && e.to.n) T.push(`  \\WrapFalseLeft{${f}}{${t}}{${r(e.lane)}}{${r(e.by)}}{}${lab(e)}`);
