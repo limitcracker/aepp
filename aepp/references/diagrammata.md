@@ -24,7 +24,7 @@
 - Πριν από κάθε αιχμή φαίνεται πάντα γραμμή, τουλάχιστον 0,5 cm. Ποτέ σκέτη αιχμή. Άρα δύο διαδοχικά σχήματα απέχουν τουλάχιστον 0,8 cm από πλευρά σε πλευρά, δηλαδή περίπου 1,6 cm από κέντρο σε κέντρο για σχήματα μίας γραμμής. Ο ρόμβος είναι ψηλότερος και θέλει περισσότερο. Το script αφήνει 1 cm.
 - **Διάβασε, Εμφάνισε, Εκτύπωσε σε μία γραμμή**: το κείμενο του παραλληλογράμμου δεν σπάει ποτέ (όχι `\\` στο TikZ), ώστε το σχήμα να μένει χαμηλό. Αν το μήνυμα είναι μεγάλο, το σχήμα γίνεται πιο μακρύ, όχι πιο ψηλό, και τα διπλανά απομακρύνονται.
 - **Ένα βέλος, μία γραμμή**: κάθε βέλος σχεδιάζεται μονοκόμματο από σχήμα σε σχήμα, με μία μόνο αιχμή στο τέλος. Δεν σπάει στο σημείο όπου το ακουμπά άλλο βέλος (επιστροφή βρόχου, έξοδος κλάδου). Το άλλο βέλος καταλήγει απλώς πάνω στη συνεχή γραμμή.
-- Η επιστροφή βρόχου ενώνεται πάνω στη γραμμή του επόμενου βέλους, αρκετά πιο πάνω από την αιχμή του. Δύο αιχμές δεν ακουμπούν. Ποτέ δεν καταλήγει στον ίδιο τον ρόμβο (όχι `cond.west` ή `cond.east`): στον ρόμβο μπαίνει μόνο το βέλος από πάνω.
+- Η επιστροφή βρόχου ενώνεται πάνω στη γραμμή του επόμενου βέλους, αρκετά πιο πάνω από την αιχμή του. Φτάνει εκεί οριζόντια, με ορθή γωνία. Αν δεν υπάρχει χώρος, μάκρυνε το κατακόρυφο βέλος. Το ίδιο ισχύει για τη `ΜΕΧΡΙΣ_ΟΤΟΥ`: η επιστροφή πέφτει στη γραμμή πάνω από την πρώτη εντολή, όχι στο ίδιο το σχήμα. Δύο αιχμές δεν ακουμπούν. Ποτέ δεν καταλήγει στον ίδιο τον ρόμβο (όχι `cond.west` ή `cond.east`): στον ρόμβο μπαίνει μόνο το βέλος από πάνω.
 - Οι ετικέτες ΑΛΗΘΗΣ, ΨΕΥΔΗΣ μπαίνουν έξω από τον ρόμβο, δίπλα στην κορυφή εξόδου, και δεν πέφτουν πάνω σε σχήμα, γραμμή ή βέλος, ούτε της διπλανής στήλης. Αν δεν χωρούν, απομάκρυνε τη στήλη ή βάλε την ετικέτα στην άλλη πλευρά της γραμμής.
 - Η συνθήκη δεν ακουμπά τις πλευρές του ρόμβου. Αν δεν χωρά, μεγαλώνει ο ρόμβος. Μεγάλη συνθήκη σπάει σε γραμμές πριν από το `ΚΑΙ` ή το `Η`.
 - Όχι κενοί ρόμβοι για ενώσεις. Η `ΓΙΑ` αναλύεται σε αρχική τιμή, συνθήκη, σώμα, αύξηση.
@@ -170,6 +170,54 @@ node scripts/tikz-check.cjs diagramma.tex
 
   % --- Loop return on the left lane, hitting the line ABOVE cond1 ---
   \draw[arr] (upd.south) -- (0, -1.2) -- (-4.0, -1.2) -- (-4.0, 8.0) -- (loop_merge);
+\end{tikzpicture}
+```
+
+`ΜΕΧΡΙΣ_ΟΤΟΥ` μέσα σε `ΟΣΟ`, με δύο επιστροφές αριστερά. Η εσωτερική ανεβαίνει στο x = -3,8 και η εξωτερική στο x = -5,2, ώστε να μη συναντιούνται και να χωρά το ΨΕΥΔΗΣ. Κάθε μία έχει δικό της σημείο στη γραμμή, 1,3 με 1,5 cm πάνω από το κέντρο του επόμενου σχήματος.
+
+```latex
+\begin{tikzpicture}[aepp,
+  cond/.append style={aspect=1.9, inner sep=5pt, minimum width=3.2cm, minimum height=1.6cm},
+  lblH/.append style={above=5pt, fill=white, inner sep=2pt},
+  lblV/.append style={pos=0.22, right=6pt, fill=white, inner sep=2pt}]
+  % --- Main spine (x = 0) with generous vertical spacing ---
+  \node[term] (start) at (0, 0) {ΑΡΧΗ};
+  \node[proc, minimum width=3.0cm] (init) at (0, -1.6) {S $\leftarrow$ 0\\i $\leftarrow$ 1};
+
+  % Merge coordinate well ABOVE c1 (at y = -2.5)
+  \coordinate (loop_c1) at (0, -2.5);
+  \node[cond, minimum width=3.4cm] (c1) at (0, -4.0) {i $\le$ 20};
+
+  % Merge coordinate well ABOVE msg (at y = -5.6)
+  \coordinate (loop_msg) at (0, -5.6);
+  \node[io, minimum width=4.2cm] (msg) at (0, -6.9) {Εμφάνισε «Δώσε θετικό αριθμό»};
+  \node[io] (read) at (0, -8.6) {Διάβασε Π[i]};
+  \node[cond, minimum width=3.4cm] (c2) at (0, -10.6) {Π[i] $>$ 0};
+  \node[proc, minimum width=3.4cm] (sum) at (0, -12.6) {S $\leftarrow$ S + Π[i]};
+  \node[proc, minimum width=3.4cm] (inc) at (0, -14.2) {i $\leftarrow$ i + 1};
+
+  % --- Right exit branch (shifted right for clear arrow shaft & label) ---
+  \node[io]   (out) at (5.4, -4.0) {Εμφάνισε S};
+  \node[term] (end) at (5.4, -5.6) {ΤΕΛΟΣ};
+
+  % --- Main vertical flow ---
+  \draw[arr] (start.south) -- (init.north);
+  \draw[arr] (init.south)  -- (c1.north);
+  \draw[arr] (c1.south)    -- node[lblV] {ΑΛΗΘΗΣ} (msg.north);
+  \draw[arr] (msg.south)   -- (read.north);
+  \draw[arr] (read.south)  -- (c2.north);
+  \draw[arr] (c2.south)    -- node[lblV] {ΑΛΗΘΗΣ} (sum.north);
+  \draw[arr] (sum.south)   -- (inc.north);
+
+  % --- Returning arrow for ΜΕΧΡΙΣ_ΟΤΟΥ (inner left lane x = -3.8 -> hits line ABOVE msg) ---
+  \draw[arr] (c2.west) -- (-3.8, -10.6) node[lblH] {ΨΕΥΔΗΣ} -- (-3.8, -5.6) -- (loop_msg);
+
+  % --- Returning arrow for ΟΣΟ (outer left lane x = -5.2 -> hits line ABOVE c1) ---
+  \draw[arr] (inc.west) -- (-5.2, -14.2) -- (-5.2, -2.5) -- (loop_c1);
+
+  % --- Exit branch ---
+  \draw[arr] (c1.east)  -- node[lblH] {ΨΕΥΔΗΣ} (out.west);
+  \draw[arr] (out.south) -- (end.north);
 \end{tikzpicture}
 ```
 
