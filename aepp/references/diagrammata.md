@@ -47,7 +47,7 @@ node scripts/flow.cjs prog.glo -o ypo --unit ΟΝΟΜΑ           # υποπρό
 - **SVG**: ανοίγει παντού και μπαίνει σε Word. Για PNG: `rsvg-convert -h 1600 diagramma.svg -o diagramma.png` ή όποιος μετατροπέας υπάρχει.
 - **TeX**: για Overleaf με XeLaTeX. Δώσε μαζί και το `assets/aepp-flow.sty`, αλλιώς δεν μεταγλωττίζεται.
 - Κοίταξε την εικόνα πριν την παραδώσεις.
-- Αν γράψεις ή διορθώσεις TikZ με το χέρι: δώσε στον `cond` αρκετό `minimum width` και `minimum height`. Το `lblH` μπαίνει σε ποσοστό της γραμμής, άρα σε κοντή γραμμή πέφτει πάνω στον ρόμβο. Βάλε εκεί την ετικέτα με ρητή θέση, όπως κάνει το script. Σε οριζόντιο βέλος προς διπλανό σχήμα γράψε `node[lblH, midway, above=2pt] {ΑΛΗΘΗΣ}`, γιατί σκέτο το `lblH` δεν κεντράρει. Το `io` έχει ήδη `trapezium stretches=true`, ώστε οι πλάγιες πλευρές να μην το πλαταίνουν άσκοπα. Μεγάλο κείμενο το κάνει πάντως πλατύτερο από το `minimum width`.
+- Αν γράψεις ή διορθώσεις TikZ με το χέρι: δώσε στον `cond` αρκετό `minimum width` και `minimum height`. Το `lblH` βάζει την ετικέτα στη μέση του οριζόντιου τμήματος, λίγο πάνω από τη γραμμή. Αν το τμήμα είναι κοντό, η ετικέτα πέφτει πάνω στον ρόμβο: μάκρυνε τη γραμμή. Το `lblV` τη βάζει δεξιά από κατακόρυφη γραμμή. Αν εκεί υπάρχει άλλη στήλη, γράψε `left=2pt`. Το `io` έχει ήδη `trapezium stretches=true`, ώστε οι πλάγιες πλευρές να μην το πλαταίνουν άσκοπα. Μεγάλο κείμενο το κάνει πάντως πλατύτερο από το `minimum width`.
 
 ### Πρότυπο για TikZ με το χέρι
 
@@ -68,9 +68,8 @@ node scripts/flow.cjs prog.glo -o ypo --unit ΟΝΟΜΑ           # υποπρό
   % --- Flow (clear arrow shaft before every arrowhead) ---
   \draw[arr]  (entry) -- (read.north);
   \draw[arr]  (read.south) -- (init.north);
-  \draw[line] (init.south) -- (merge);
-  \draw[arr]  (merge) -- (cond.north);
-  \draw[arr]  (cond.east) -- (write.west) node[lblH, midway, above=2pt] {ΑΛΗΘΗΣ};
+  \draw[arr]  (init.south) -- (cond.north);
+  \draw[arr]  (cond.east) -- (write.west) node[lblH] {ΑΛΗΘΗΣ};
   \draw[arr]  (write.south) -- (dec.north);
   \draw[arr]  (cond.south) -- (exit) node[lblV] {ΨΕΥΔΗΣ};
 
@@ -106,13 +105,13 @@ node scripts/flow.cjs prog.glo -o ypo --unit ΟΝΟΜΑ           # υποπρό
   \draw[arr] (read1.south) -- (cond1.north);
 
   % Single continuous arrow from cond1.east straight down to add.north
-  \draw[arr] (cond1.east) -- (3.8, 6.2) node[lblH, midway, above=2pt] {ΑΛΗΘΗΣ} -- (add.north);
+  \draw[arr] (cond1.east) -- (3.8, 6.2) node[lblH] {ΑΛΗΘΗΣ} -- (add.north);
 
   \draw[arr] (add.south)   -- (read2.north);
   \draw[arr] (read2.south) -- (cond2.north);
 
   % Returning loop arrow touches the continuous line at (merge) cleanly
-  \draw[arr] (cond2.east) -- (6.8, 0.7) node[lblH, midway, above=2pt] {ΨΕΥΔΗΣ} -- (6.8, 5.0) -- (merge);
+  \draw[arr] (cond2.east) -- (6.8, 0.7) node[lblH] {ΨΕΥΔΗΣ} -- (6.8, 5.0) -- (merge);
 
   % Exit branches converging cleanly
   \draw[arr] (cond2.south) -- (join_r) node[pos=0.35, right=2pt, font=\footnotesize\bfseries] {ΑΛΗΘΗΣ} -- (join_l);
