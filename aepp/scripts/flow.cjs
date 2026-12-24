@@ -139,7 +139,7 @@ const tw = (s) => ([...s].reduce((a, c) => a + cw(c), 0) / 1000) * EM;
 // WIDE: περιθώριο για γραμματοσειρές λίγο πλατύτερες από την DejaVu (π.χ. Verdana).
 // TXH: μισό ύψος γραμμής κειμένου. CLEAR: ελάχιστη απόσταση συνθήκης από την πλευρά του ρόμβου.
 // LX, LH0, LV, CAP: θέση και ύψος των ετικετών ΑΛΗΘΗΣ, ΨΕΥΔΗΣ.
-const WIDE = 1.06, TXH = 0.15, CLEAR = 0.15, LX = 0.12, LH0 = 0.12, LV = 0.38, CAP = 0.21;
+const WIDE = 1.06, TXH = 0.15, CLEAR = 0.15, LX = 0.12, LH0 = 0.12, LV = 0.38, CAP = 0.21, BOX = 0.16;
 // Αναδίπλωση μεγάλου κειμένου, ποτέ μέσα σε εισαγωγικά.
 function wrap(s, max) {
   if (tw(s) <= max) return [s];
@@ -150,7 +150,10 @@ function wrap(s, max) {
 // Οι συνθήκες κόβονται πρώτα πριν από ΚΑΙ, Η, ώστε κάθε σύγκριση να μένει ολόκληρη.
 function wrapCond(s, max) {
   if (tw(s) <= max) return [s];
-  const toks = s.match(/(?:'[^']*'|"[^"]*"|[^\s'"])+/g) || [s], parts = [[]];
+  // Ο τελεστής ξεχωρίζει και όταν ακουμπά παρένθεση, π.χ. «)ΚΑΙ(».
+  const op = /(?<![\p{L}\d_])(?:ΚΑΙ|Η)(?![\p{L}\d_])/gu;
+  const sep = outside(s, (t) => { let a = "", at = 0; for (const m of norm(t).matchAll(op)) { const end = m.index + m[0].length; a += t.slice(at, m.index) + " " + t.slice(m.index, end) + " "; at = end; } return (a + t.slice(at)).replace(/\s+/g, " "); }).trim();
+  const toks = sep.match(/(?:'[^']*'|"[^"]*"|[^\s'"])+/g) || [s], parts = [[]];
   for (const k of toks) { if (/^(ΚΑΙ|Η)$/.test(norm(k)) && parts[parts.length - 1].length) parts.push([]); parts[parts.length - 1].push(k); }
   const out = [];
   for (const p of parts.map((x) => x.join(" "))) { const j = out.length ? out[out.length - 1] + " " + p : p; if (out.length && tw(j) <= max) out[out.length - 1] = j; else out.push(...wrap(p, max + 1)); }
@@ -159,9 +162,10 @@ function wrapCond(s, max) {
 const nodes = [], edges = [], bars = [], merges = [];
 function shape(k, s) {
   const lines = k === "cond" ? wrapCond(s, 4.2) : wrap(s, 6.2), w = Math.max(...lines.map(tw)), h = lines.length * LH;
-  if (k === "cond") { 
+  if (k === "cond") {
     // Λόγος πλευρών 2:1. Κάθε γραμμή κειμένου μένει τουλάχιστον CLEAR μέσα από τις πλευρές.
-    const H = Math.max(1.1, ...lines.map((t, i) => (tw(t) * WIDE) / 2 + 2 * (Math.abs((i - (lines.length - 1) / 2) * LH) + TXH) + CLEAR * Math.sqrt(5)));
+    // Το TikZ χωρά στον ρόμβο όλο το ορθογώνιο του κειμένου (BOX: τα περιθώριά του), αλλιώς τον μεγαλώνει μόνο του.
+    const H = Math.max(1.1, (w * WIDE) / 2 + h + BOX, ...lines.map((t, i) => (tw(t) * WIDE) / 2 + 2 * (Math.abs((i - (lines.length - 1) / 2) * LH) + TXH) + CLEAR * Math.sqrt(5)));
     return { k, lines, w: 2 * H, h: H };
   }
   if (k === "io") { const H = Math.max(0.75, h + 0.3), sl = 0.364 * H; return { k, lines, w: Math.max(3, w + 0.35 + 2 * sl), h: H, sl }; }
