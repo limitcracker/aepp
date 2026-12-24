@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: draw-flowchart
+expected_outcome: |
+  Διάγραμμα SVG και TeX με τους κανόνες aepp-flow, μαζί με το aepp-flow.sty.

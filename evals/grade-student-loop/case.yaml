@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: grade-student-loop
+expected_outcome: |
+  Βρίσκει τα δύο λογικά λάθη με είσοδο που τα αποκαλύπτει και δίνει μερικές μονάδες.

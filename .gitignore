@@ -1,0 +1,8 @@
+# Ο διερμηνευτής js-glossa δεν διανέμεται από εδώ. Τον φέρνει το setup.mjs.
+aepp/scripts/lib/glossajs.cjs
+# Τα έτοιμα πακέτα περιέχουν τον js-glossa.
+*.skill
+# Θέματα εξετάσεων: δεν δημοσιεύονται.
+/themata/
+*.pdf
+node_modules/

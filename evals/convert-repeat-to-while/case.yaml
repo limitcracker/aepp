@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: convert-repeat-to-while
+expected_outcome: |
+  Ισοδύναμος βρόχος ΟΣΟ με σωστή άρνηση της συνθήκης.
