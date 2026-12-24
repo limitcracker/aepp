@@ -1,0 +1,247 @@
+#!/usr/bin/env node
+"use strict";
+/*
+ * Έλεγχος διαγράμματος TikZ γραμμένου με το χέρι, με τους κανόνες του references/diagrammata.md.
+ *
+ *   node tikz-check.cjs diagramma.tex      (ή αρχείο .md με μπλοκ ```latex)
+ *
+ * Δεν χρειάζεται LaTeX: τα μεγέθη υπολογίζονται κατά προσέγγιση από το στιλ και το κείμενο.
+ * Όσα δεν μπορεί να διαβάσει τα αναφέρει ως «δεν ελέγχθηκε».
+ * Κωδικοί εξόδου: 0 σωστό, 1 βρέθηκαν λάθη, 2 λάθος χρήση ή τίποτα προς έλεγχο.
+ */
+const fs = require("fs"), path = require("path");
+const { tw } = require("./lib/metrics.cjs");
+
+const TIP = 0.25;   // μήκος αιχμής
+const MIN = 0.55;   // ελάχιστο βέλος μαζί με την αιχμή, με ανοχή για την προσέγγιση των μεγεθών
+const E = 0.05, PT = 1 / 28.45;
+const file = process.argv[2];
+if (!file || !fs.existsSync(file)) { process.stdout.write("Χρήση: node tikz-check.cjs diagramma.tex\n"); process.exit(2); }
+
+/* ---------- Ανάγνωση ---------- */
+// Επιστρέφει τη θέση μετά το κλείσιμο της αγκύλης που ανοίγει στη θέση i.
+function close(s, i) {
+  const o = s[i], c = { "{": "}", "[": "]", "(": ")" }[o]; let d = 0, b = 0;
+  for (; i < s.length; i++) {
+    if (s[i] === "\\") { i++; continue; }
+    if (o !== "{" && s[i] === "{") b++; else if (o !== "{" && s[i] === "}") b--;
+    else if (!b && s[i] === o) d++; else if (!b && s[i] === c && !--d) return i + 1;
+  }
+  throw new Error("δεν κλείνει " + o);
+}
+function options(s) { // χωρισμός με κόμμα έξω από αγκύλες
+  const out = []; let cur = "", d = 0;
+  for (const c of s) { if ("{[(".includes(c)) d++; if ("}])".includes(c)) d--; if (c === "," && !d) { out.push(cur.trim()); cur = ""; } else cur += c; }
+  return [...out, cur.trim()].filter(Boolean);
+}
+const cm = (v) => { const m = String(v).trim().match(/^(-?[\d.]+)\s*(cm|mm|pt)?$/); return m ? m[1] * ({ mm: 0.1, pt: PT }[m[2]] || 1) : NaN; };
+const uncomment = (s) => s.replace(/(^|[^\\])%.*$/gm, "$1");
+
+function readStyles(s, st) {
+  const re = /([\w ]+?)\/\.(append )?style\s*=\s*\{/g; let m;
+  while ((m = re.exec(s))) {
+    const a = re.lastIndex - 1, name = m[1].trim(), body = options(s.slice(a + 1, close(s, a) - 1));
+    if (name === "aepp") continue; // συνεχίζει μέσα στο aepp για τα line, arr
+    st[name] = m[2] ? [...(st[name] || []), ...body] : body;
+    re.lastIndex = close(s, a);
+  }
+  return st;
+}
+const flat = (opts, st) => opts.flatMap((o) => (st[o] ? flat(st[o], { ...st, [o]: null }) : [o]));
+const get = (o, k) => { const v = o.filter((x) => x.startsWith(k + "=") || x.startsWith(k + " =")); return v.length ? v[v.length - 1].split("=").slice(1).join("=").trim() : undefined; };
+
+/* ---------- Κείμενο ---------- */
+const SYM = { leftarrow: "←", gets: "←", ge: "≥", geq: "≥", le: "≤", leq: "≤", ne: "≠", neq: "≠", times: "*", cdot: "." };
+const plain = (s) => s.replace(/\\(?:mathrm|text|textbf|mathbf)\s*\{([^}]*)\}/g, "$1").replace(/\\([a-zA-Z]+)\s*/g, (_, c) => (SYM[c] ? ` ${SYM[c]} ` : "")).replace(/\\ /g, " ").replace(/\\(.)/g, "$1").replace(/[${}]/g, "").replace(/\s+/g, " ").trim();
+const rows = (s) => s.split(/\\\\(?:\[[^\]]*\])?/).map(plain);
+
+function sized(kind, opts, text) {
+  const r = rows(text), sep = cm(get(opts, "inner sep")) || 0.106;
+  const w = (text.trim() ? Math.max(...r.map(tw)) : 0) + 2 * sep, h = (text.trim() ? 0.28 + (r.length - 1) * 0.42 : 0) + 2 * sep;
+  const mw = cm(get(opts, "minimum width")) || cm(get(opts, "minimum size")) || 0, mh = cm(get(opts, "minimum height")) || cm(get(opts, "minimum size")) || 0;
+  if (kind === "cond") { const a = +(get(opts, "aspect") || 1), H = Math.max(w / a + h, mh, mw / a); return { w: a * H, h: H }; }
+  if (kind === "term") return { w: Math.max(w * Math.SQRT2, mw), h: Math.max(h * Math.SQRT2, mh) };
+  if (kind === "circle") { const d = Math.max(Math.hypot(w, h), mw, mh); return { w: d, h: d }; }
+  const H = Math.max(h, mh);
+  if (kind === "io") {
+    // Χωρίς trapezium stretches το TikZ μεγαλώνει αναλογικά πλάτος και ύψος.
+    const k = opts.some((o) => /^trapezium stretches(=true)?$/.test(o)), base = w + 0.728 * h;
+    return { w: k ? Math.max(w + 0.728 * H, mw) : Math.max(base * Math.max(1, mh / h), mw), h: k ? H : Math.max(h * Math.max(1, mw / base), H) };
+  }
+  return { w: Math.max(w, mw), h: H };
+}
+
+/* ---------- Έλεγχος ενός tikzpicture ---------- */
+function check(src, base) {
+  const bad = new Set(), skipped = new Set();
+  const st = { ...base }, nodes = {}, shapes = [], labels = [], arrows = [], lines = [];
+  let i = src.match(/^\s*/)[0].length, pic = "";
+  if (src[i] === "[") { const e = close(src, i); pic = src.slice(i + 1, e - 1); readStyles(pic, st); i = e; }
+
+  const half = (n, dx, dy) => { // από το κέντρο ως το περίγραμμα, προς την κατεύθυνση (dx, dy)
+    const l = Math.hypot(dx, dy) || 1, a = Math.abs(dx / l), b = Math.abs(dy / l), W = n.w / 2, H = n.h / 2;
+    if (n.k === "cond") return 1 / (a / W + b / H);
+    if (n.k === "circle" || n.k === "term") return 1 / Math.hypot(a / W, b / H);
+    return Math.min(a ? W / a : Infinity, b ? H / b : Infinity);
+  };
+  const DIR = { north: [0, 1], south: [0, -1], east: [1, 0], west: [-1, 0] };
+  function point(t) { // {x, y, n, side} ή null
+    t = t.trim(); let m;
+    if ((m = t.match(/^(.+?)\s*(\|-|-\|)\s*(.+)$/))) { const a = point(m[1]), b = point(m[3]); return a && b && (m[2] === "|-" ? { x: a.x, y: b.y } : { x: b.x, y: a.y }); }
+    if ((m = t.match(/^(-?[\d.]+(?:cm)?)\s*,\s*(-?[\d.]+(?:cm)?)$/))) return { x: cm(m[1]), y: cm(m[2]) };
+    const [, name, side] = t.match(/^(.*?)(?:\.(north|south|east|west|center))?$/), n = nodes[name.trim()];
+    if (!n) return null;
+    if (!n.w) return { x: n.x, y: n.y };
+    if (!DIR[side]) return { x: n.x, y: n.y, n, auto: true };
+    const [dx, dy] = DIR[side], slant = n.k === "io" ? 0.182 * n.h : 0;
+    return { x: n.x + dx * (n.w / 2 - slant), y: n.y + (dy * n.h) / 2, n, side };
+  }
+  // Θέση κόμβου: at (x, y) ή below=1cm of a.
+  function relative(opts, sz) {
+    for (const o of opts) {
+      const m = o.match(/^(below|above|left|right)(?:\s*=\s*([\d.]+\s*(?:cm|mm|pt))?\s*of\s+([^\s]+))$/); if (!m) continue;
+      const a = nodes[m[3]]; if (!a) return null;
+      const v = m[1] === "below" || m[1] === "above", d = m[2] ? cm(m[2]) : v ? 1 : 1.8, s = m[1] === "below" || m[1] === "left" ? -1 : 1;
+      return v ? { x: a.x, y: a.y + s * (((a.h || 0) + sz.h) / 2 + d) } : { x: a.x + s * (((a.w || 0) + sz.w) / 2 + d), y: a.y };
+    }
+    return null;
+  }
+  const box = (x, y, t, small) => { const r = rows(t), w = Math.max(...r.map(tw)) * (small ? 0.89 : 1), h = 0.22 + (r.length - 1) * 0.42; return { t: r.join(" "), x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 }; };
+
+  function node(s) { // το κομμάτι μετά το \node
+    let p = 0, name = "", at = null, o = [], text = null;
+    while (p < s.length) {
+      const c = s[p];
+      if (/\s/.test(c)) p++;
+      else if (c === "[") { const e = close(s, p); o.push(...options(s.slice(p + 1, e - 1))); p = e; }
+      else if (c === "(") { const e = close(s, p); name = s.slice(p + 1, e - 1).trim(); p = e; }
+      else if (s.startsWith("at", p)) { p = s.indexOf("(", p); const e = close(s, p); at = point(s.slice(p + 1, e - 1)); if (!at) throw new Error("θέση"); p = e; }
+      else if (c === "{") { const e = close(s, p); text = s.slice(p + 1, e - 1); p = e; }
+      else throw new Error("μορφή");
+    }
+    const f = flat(o, st), k = ["term", "proc", "io", "cond"].find((x) => o.includes(x)) || (f.includes("circle") ? "circle" : f.includes("diamond") ? "cond" : f.includes("trapezium") ? "io" : f.includes("ellipse") ? "term" : f.some((x) => /^(rectangle|draw)\b/.test(x)) ? "proc" : null);
+    const sz = sized(k, f, text || ""), pos = at || relative(o, sz) || (o.some((x) => /\bof\b/.test(x)) ? null : { x: 0, y: 0 });
+    if (!pos) throw new Error("θέση");
+    const n = { ...sz, k, x: pos.x, y: pos.y, t: rows(text || "").join(" ") || name };
+    if (name) nodes[name] = n;
+    if (k) shapes.push(n); else if ((text || "").trim()) {
+      const b = box(n.x, n.y, text, f.some((x) => /footnotesize/.test(x))), an = get(f, "anchor") || "";
+      const mx = /west/.test(an) ? (b.x1 - b.x0) / 2 : /east/.test(an) ? (b.x0 - b.x1) / 2 : 0, my = /base|south/.test(an) ? (b.y1 - b.y0) / 2 : /north/.test(an) ? (b.y0 - b.y1) / 2 : 0;
+      labels.push({ ...b, x0: b.x0 + mx, x1: b.x1 + mx, y0: b.y0 + my, y1: b.y1 + my });
+    }
+    if (k === "io" && /\\\\/.test(text)) bad.add(`το κείμενο «${n.t}» σπάει σε γραμμές. Στο παραλληλόγραμμο μένει σε μία`);
+  }
+  function draw(s) { // το κομμάτι μετά το \draw
+    let p = 0, o = [], pts = [], op = null, wait = [];
+    const label = (l, a, b) => {
+      const f = flat(l.o, st); let q = cm(get(f, "pos")); const near = f.lastIndexOf("midway"), at = f.findIndex((x) => x.startsWith("pos"));
+      if (isNaN(q) || near > at) q = 0.5;
+      const x = a.x + (b.x - a.x) * q, y = a.y + (b.y - a.y) * q, bx = box(x, y, l.t, f.some((v) => /footnotesize/.test(v)));
+      const sep = isNaN(cm(get(f, "inner sep"))) ? 0.1 : cm(get(f, "inner sep")), w = bx.x1 - bx.x0, h = bx.y1 - bx.y0;
+      const side = f.filter((v) => /^(above|below|left|right)\b/.test(v)).pop() || "", d = sep + (cm(side.split("=")[1]) || 0);
+      const mv = side.startsWith("above") ? [0, d + h / 2] : side.startsWith("below") ? [0, -d - h / 2] : side.startsWith("left") ? [-d - w / 2, 0] : side.startsWith("right") ? [d + w / 2, 0] : [0, 0];
+      labels.push({ ...bx, x0: bx.x0 + mv[0], x1: bx.x1 + mv[0], y0: bx.y0 + mv[1], y1: bx.y1 + mv[1] });
+    };
+    const flush = () => { if (pts.length > 1) for (const l of wait) label(l, pts[pts.length - 2], pts[pts.length - 1]); if (pts.length > 1) wait = []; };
+    while (p < s.length) {
+      const c = s[p];
+      if (/\s/.test(c)) p++;
+      else if (c === "[") { const e = close(s, p); o.push(...options(s.slice(p + 1, e - 1))); p = e; }
+      else if (s.startsWith("--", p)) { flush(); op = "--"; p += 2; }
+      else if (s.startsWith("|-", p) || s.startsWith("-|", p)) { flush(); op = s.slice(p, p + 2); p += 2; }
+      else if (c === "(") {
+        const e = close(s, p), q = point(s.slice(p + 1, e - 1)); if (!q) throw new Error("σημείο"); p = e;
+        const a = pts[pts.length - 1];
+        if (a && op === "|-") pts.push({ x: a.x, y: q.y }); if (a && op === "-|") pts.push({ x: q.x, y: a.y });
+        pts.push(q); if (wait.length) flush();
+      } else if (s.startsWith("node", p)) {
+        p += 4; const l = { o: [], t: "" };
+        while (p < s.length && !l.t) { if (/\s/.test(s[p])) p++; else if (s[p] === "[") { const e = close(s, p); l.o.push(...options(s.slice(p + 1, e - 1))); p = e; } else if (s[p] === "{") { const e = close(s, p); l.t = s.slice(p + 1, e - 1) || " "; p = e; } else throw new Error("ετικέτα"); }
+        if (l.t.trim()) wait.push(l);
+        // node μετά το σημείο: ανήκει στο τμήμα που μόλις τελείωσε. Πριν από αυτό: στο επόμενο.
+        if (/\)\s*(node\b[^;]*)?$/.test(s.slice(0, s.lastIndexOf("node", p)))) flush();
+      } else throw new Error("διαδρομή");
+    }
+    flush();
+    if (pts.length < 2) return;
+    // Άκρα χωρίς πλευρά (π.χ. (a) -- (b)): ξεκινούν από το περίγραμμα.
+    const trim = (a, b) => { if (!a.auto) return a; const d = half(a.n, b.x - a.x, b.y - a.y), l = Math.hypot(b.x - a.x, b.y - a.y) || 1, dx = (b.x - a.x) / l, dy = (b.y - a.y) / l; return { x: a.x + dx * d, y: a.y + dy * d, n: a.n, side: Math.abs(dx) < 0.02 ? (dy > 0 ? "north" : "south") : Math.abs(dy) < 0.02 ? (dx > 0 ? "east" : "west") : "" }; };
+    const L = pts.length - 1, first = trim(pts[0], pts[1]), last = trim(pts[L], pts[L - 1]);
+    pts[0] = first; pts[L] = last;
+    pts = pts.filter((q, j) => !j || Math.hypot(q.x - pts[j - 1].x, q.y - pts[j - 1].y) > 1e-6);
+    const f = flat(o, st); (o.includes("arr") || f.some((x) => /^-?>|->/.test(x)) ? arrows : lines).push({ pts });
+  }
+
+  // Εντολές ως το ; έξω από αγκύλες.
+  while (i < src.length) {
+    if (/\s/.test(src[i])) { i++; continue; }
+    let e = i; while (e < src.length && src[e] !== ";") e = "{[".includes(src[e]) ? close(src, e) : e + (src[e] === "\\" ? 2 : 1);
+    const cmd = src.slice(i, e).trim(); i = e + 1; if (!cmd) continue;
+    try {
+      let m;
+      if ((m = cmd.match(/^\\node\b/))) node(cmd.slice(5));
+      else if ((m = cmd.match(/^\\coordinate\s*\(([^)]*)\)\s*at\s*\((.*)\)$/s))) { const q = point(m[2]); if (!q) throw new Error("θέση"); nodes[m[1].trim()] = { x: q.x, y: q.y }; }
+      else if (/^\\draw\b/.test(cmd)) draw(cmd.slice(5));
+      else throw new Error("εντολή");
+    } catch (x) { skipped.add(cmd.replace(/\s+/g, " ").slice(0, 90)); }
+  }
+
+  /* Κανόνες */
+  const flow = shapes.some((n) => n.k !== "circle"), segs = [];
+  for (const a of [...arrows, ...lines]) for (let j = 1; j < a.pts.length; j++) segs.push({ a: a.pts[j - 1], b: a.pts[j], of: a, last: j === a.pts.length - 1 });
+  const len = (s) => Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y), name = (p) => (p.n ? `«${p.n.t}»` : `(${+p.x.toFixed(2)}, ${+p.y.toFixed(2)})`);
+  const nice = (v) => Math.max(0, v).toFixed(2).replace(".", ",");
+  const on = (p, s) => { const l = len(s) || 1, t = ((p.x - s.a.x) * (s.b.x - s.a.x) + (p.y - s.a.y) * (s.b.y - s.a.y)) / l; return t > -E && t < l + E && Math.abs((p.x - s.a.x) * (s.b.y - s.a.y) - (p.y - s.a.y) * (s.b.x - s.a.x)) / l < E ? l - t : null; };
+  // Στη γραμμή του ΤΕΛΟΣ_ΑΝ ένα βέλος μπορεί να τελειώνει ακριβώς εκεί όπου ξεκινά το επόμενο.
+  const onBar = (p) => segs.some((s) => lines.includes(s.of) && Math.abs(s.a.y - s.b.y) < E && len(s) > E && on(p, s) !== null);
+  for (const a of arrows) {
+    const P = a.pts, z = P[P.length - 1], q = P[P.length - 2], s = { a: q, b: z };
+    if (len(s) < MIN) bad.add(`στο βέλος ${name(P[0])} → ${name(z)} φαίνεται γραμμή μόνο ${nice(len(s) - TIP)} cm πριν από την αιχμή. Απομάκρυνε τα σχήματα`);
+    if (z.n && z.n.k === "cond" && z.side !== "north") bad.add(`το βέλος ${name(P[0])} → ${name(z)} μπαίνει στον ρόμβο από το πλάι. Κατάληξε στη γραμμή πάνω από τον ρόμβο`);
+    for (const b of [...arrows, ...lines]) if (b !== a) {
+      // Ένα βέλος που συνεχίζει ίσια εκεί όπου τελειώνει άλλο: ήταν ένα και έσπασε.
+      const c = b.pts[0], d = b.pts[1], l = len({ a: c, b: d }) || 1;
+      if (!z.n && !c.n && !onBar(z) && Math.hypot(c.x - z.x, c.y - z.y) < E && Math.abs((z.x - q.x) / len(s) - (d.x - c.x) / l) < 0.05 && Math.abs((z.y - q.y) / len(s) - (d.y - c.y) / l) < 0.05) bad.add(`το βέλος από ${name(P[0])} σπάει στο ${name(z)}. Σχεδίασέ το μονοκόμματο ως ${name(b.pts[b.pts.length - 1])}`);
+      // Κάποιο βέλος ή στροφή που πέφτει πάνω σε άλλο βέλος, πολύ κοντά στην αιχμή του.
+      const B = b.pts, e = { a: B[B.length - 2], b: B[B.length - 1] };
+      if (!arrows.includes(b)) continue;
+      for (const v of P.slice(1)) { if (v.n) continue; const r = on(v, e); if (r !== null && r > E && r < MIN && !(v === z && B[B.length - 1] === z)) bad.add(`στο ${name(v)} ένα βέλος πέφτει ${nice(r)} cm από την αιχμή προς ${name(e.b)}. Βάλε το σημείο πιο πάνω`); }
+    }
+  }
+  const inside = (n, x, y, m = 0) => {
+    if (n.k === "io") return Math.abs(y - n.y) < n.h / 2 + m && Math.abs(x - n.x - 0.364 * (y - n.y)) < n.w / 2 - 0.182 * n.h + m;
+    const a = Math.abs(x - n.x) / (n.w / 2 + m), b = Math.abs(y - n.y) / (n.h / 2 + m); return n.k === "cond" ? a + b < 1 : n.k === "circle" || n.k === "term" ? a * a + b * b < 1 : a < 1 && b < 1;
+  };
+  for (const s of segs) {
+    if (flow && Math.abs(s.a.x - s.b.x) > E && Math.abs(s.a.y - s.b.y) > E) bad.add(`λοξή γραμμή ${name(s.a)} → ${name(s.b)}`);
+    for (const n of shapes) for (let t = 0; t <= 100; t++) if (inside(n, s.a.x + ((s.b.x - s.a.x) * t) / 100, s.a.y + ((s.b.y - s.a.y) * t) / 100, -E)) { bad.add(`η γραμμή ${name(s.a)} → ${name(s.b)} περνά πάνω από το «${n.t}»`); break; }
+  }
+  shapes.forEach((a, x) => shapes.slice(0, x).forEach((b) => { for (let t = 0; t <= 20; t++) if (inside(a, b.x + ((a.x - b.x) * t) / 20, b.y + ((a.y - b.y) * t) / 20) && inside(b, b.x + ((a.x - b.x) * t) / 20, b.y + ((a.y - b.y) * t) / 20)) { bad.add(`τα σχήματα «${b.t}» και «${a.t}» επικαλύπτονται`); break; } }));
+  labels.forEach((l, x) => {
+    const hit = (n) => { for (let u = 0; u <= 8; u++) for (let v = 0; v <= 4; v++) if (inside(n, l.x0 + ((l.x1 - l.x0) * u) / 8, l.y0 + ((l.y1 - l.y0) * v) / 4)) return true; return false; };
+    for (const n of shapes) if (hit(n)) bad.add(`η ετικέτα «${l.t}» ακουμπά το σχήμα «${n.t}»`);
+    for (const s of segs) for (let t = 0; t <= 200; t++) { const X = s.a.x + ((s.b.x - s.a.x) * t) / 200, Y = s.a.y + ((s.b.y - s.a.y) * t) / 200; if (X > l.x0 && X < l.x1 && Y > l.y0 && Y < l.y1) { bad.add(`γραμμή περνά πάνω από την ετικέτα «${l.t}»`); break; } }
+    labels.slice(0, x).forEach((o) => { if (l.x1 > o.x0 && l.x0 < o.x1 && l.y1 > o.y0 && l.y0 < o.y1) bad.add(`οι ετικέτες «${o.t}» και «${l.t}» επικαλύπτονται`); });
+  });
+  for (const m of src.matchAll(/\$([^$]*)\$/g)) if (/\p{Script=Greek}/u.test(m[1])) bad.add(`ελληνικά μέσα σε $...$: «${m[1]}». Το XeLaTeX τα παραλείπει`);
+  return { bad: [...bad], skipped: [...skipped], shapes: shapes.length, arrows: arrows.length };
+}
+
+/* ---------- Εκτέλεση ---------- */
+// Οι έτοιμες εντολές του aepp-flow.sty γράφονται αναλυτικά, ώστε να ελέγχονται και αυτές.
+const A = "\\s*\\{([^{}]*)\\}", expand = (s) => s
+  .replace(new RegExp("\\\\WrapReturnRight" + A.repeat(4), "g"), "\\draw[arr] ($1) -- ($1 |- 0, $3) -- ($4, $3) |- ($2);")
+  .replace(new RegExp("\\\\WrapFalseLeft" + A.repeat(5), "g"), "\\draw[arr] ($1) -- ($3, 0 |- $1) node[lblH] {$5} -- ($3, $4) -| ($2);")
+  .replace(new RegExp("\\\\EndIfBar" + A.repeat(5), "g"), "\\coordinate ($1) at (-$4, $5); \\coordinate ($2) at (0, $5); \\coordinate ($3) at ($4, $5); \\draw[line] ($1) -- ($3);");
+const text = uncomment(fs.readFileSync(file, "utf8").replace(/\r\n?/g, "\n")).normalize("NFC").replace(/&gt;/g, ">").replace(/&lt;/g, "<");
+const sty = readStyles(uncomment(fs.readFileSync(path.join(__dirname, "../assets/aepp-flow.sty"), "utf8")), {});
+const head = text.split("\\begin{tikzpicture}")[0], base = readStyles(head, sty);
+const pics = [...text.matchAll(/\\begin\{tikzpicture\}([\s\S]*?)\\end\{tikzpicture\}/g)].map((m) => expand(m[1]));
+if (!pics.length) { process.stdout.write("Δεν βρέθηκε tikzpicture στο αρχείο.\n"); process.exit(2); }
+let wrong = 0;
+pics.forEach((p, i) => {
+  const r = check(p, base), t = pics.length > 1 ? `Διάγραμμα ${i + 1}: ` : "";
+  if (r.bad.length) wrong++;
+  process.stdout.write(`${t}${r.bad.length ? "ΘΕΛΕΙ ΔΙΟΡΘΩΣΗ" : "ΣΩΣΤΟ"} (σχήματα ${r.shapes}, βέλη ${r.arrows})\n` + r.bad.map((b) => `  - ${b}.\n`).join("") + r.skipped.map((b) => `  Δεν ελέγχθηκε: ${b}\n`).join(""));
+});
+process.exit(wrong ? 1 : 0);
