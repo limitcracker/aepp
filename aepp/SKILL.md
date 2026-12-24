@@ -1,6 +1,6 @@
 ---
 name: aepp
-description: Βοηθός για την Πληροφορική Γ' Λυκείου (ΑΕΠΠ) των Πανελλαδικών Εξετάσεων, με εκτέλεση κώδικα ΓΛΩΣΣΑΣ. Use whenever someone works on ΑΕΠΠ / AEPP, Πληροφορική Προσανατολισμού Γ' Λυκείου or the Greek ΓΛΩΣΣΑ (Glossa) language, even if they name neither. Covers creating, solving, checking and grading exercises, Σωστό/Λάθος, αντιστοίχιση, συμπλήρωση κενών, διαγωνίσματα, φύλλα εργασίας and θέματα Α, Β, Γ, Δ; running or debugging ΓΛΩΣΣΑ code; πίνακες τιμών; drawing, converting and solving διαγράμματα ροής (flowcharts, aepp-flow TikZ); converting loops and ψευδογλώσσα; πίνακες, στοίβα, ουρά, λίστες, δέντρα, υποπρογράμματα, αντικειμενοστρεφή and αποσφαλμάτωση. Trigger on keywords such as ΔΙΑΒΑΣΕ, ΓΡΑΨΕ, ΑΡΧΗ_ΕΠΑΝΑΛΗΨΗΣ, ΤΕΛΟΣ_ΑΝ. Not for other programming languages or ΕΠΑΛ courses.
+description: Βοηθός για την Πληροφορική Γ' Λυκείου (ΑΕΠΠ) των Πανελλαδικών Εξετάσεων, με εκτέλεση κώδικα ΓΛΩΣΣΑΣ. Use whenever someone works on ΑΕΠΠ / AEPP, Πληροφορική Προσανατολισμού Γ' Λυκείου or the Greek ΓΛΩΣΣΑ (Glossa) language, even if they name neither. Covers creating, solving, checking and grading exercises, checking an exam draft (sum of μονάδες, difficulty flow, ύλη, too many questions of one type), Σωστό/Λάθος, αντιστοίχιση, συμπλήρωση κενών, διαγωνίσματα, φύλλα εργασίας and θέματα Α, Β, Γ, Δ; running or debugging ΓΛΩΣΣΑ code; πίνακες τιμών; drawing, converting and solving διαγράμματα ροής (flowcharts, aepp-flow TikZ); converting loops and ψευδογλώσσα; πίνακες, στοίβα, ουρά, λίστες, δέντρα, υποπρογράμματα, αντικειμενοστρεφή and αποσφαλμάτωση. Trigger on keywords such as ΔΙΑΒΑΣΕ, ΓΡΑΨΕ, ΑΡΧΗ_ΕΠΑΝΑΛΗΨΗΣ, ΤΕΛΟΣ_ΑΝ. Not for other programming languages or ΕΠΑΛ courses.
 ---
 
 # ΑΕΠΠ: Πληροφορική Γ' Λυκείου
@@ -14,7 +14,8 @@ description: Βοηθός για την Πληροφορική Γ' Λυκείο�
 | Αίτημα | Τι κάνεις | Διάβασε |
 |---|---|---|
 | Λύση άσκησης ή θέματος | Γράφεις, **εκτελείς**, εξηγείς τα κρίσιμα σημεία | `references/glossa.md`, `references/methodologia.md` |
-| Νέα άσκηση, διαγώνισμα, φύλλο εργασίας | Εκφώνηση, λύση που έτρεξε, μονάδες | `references/typoi-erotiseon.md`, `references/themata.md`, `references/yli.md` |
+| Νέα άσκηση, διαγώνισμα, φύλλο εργασίας | Ρωτάς **μέχρι ποιο σημείο της ύλης** πάει, αν δεν το είπε. Εκφώνηση, λύση που έτρεξε, μονάδες, έλεγχος με `scripts/exam-check.cjs` | `references/dimiourgos.md`, `references/typoi-erotiseon.md`, `references/themata.md`, `references/yli.md` |
+| Έλεγχος διαγωνίσματος που έγραψε ο εκπαιδευτικός (μονάδες, ροή, φόρτος, ύλη) | Φτιάχνεις το σχέδιο από τις εκφωνήσεις του, τρέχεις το `scripts/exam-check.cjs`, προτείνεις αλλαγές χωρίς να τις κάνεις μόνος σου | `references/dimiourgos.md` |
 | Ερώτηση συγκεκριμένου τύπου (Σ/Λ, αντιστοίχιση, κενά, μετατροπή, πίνακας τιμών, εκσφαλμάτωση κ.λπ.) ή αλλαγή δυσκολίας | Διαλέγεις βάθος ανάλογα με το θέμα Α, Β, Γ ή Δ. Οι γνωστοί τύποι είναι προφίλ, όχι όριο: δέχεσαι και σχεδιάζεις και νέους | `references/typoi-erotiseon.md` |
 | Διάγραμμα ροής: σχεδίαση, μετατροπή, λύση | Σχεδιάζεις πάντα με το `scripts/flow.cjs`. TikZ με το χέρι μόνο για διάταξη που δεν κάνει το script, και το παραδίδεις αφού περάσει από το `scripts/tikz-check.cjs`. Λύνεις με το `glossa.cjs --table` | `references/diagrammata.md` |
 | Σχήμα δέντρου ή γράφου, διάγραμμα κλάσεων | Σχεδιάζεις σε TikZ, περνάς από το `scripts/tikz-check.cjs` και κοιτάς την εικόνα | `references/diagrammata.md`, ενότητες «Δέντρα και γράφοι», «Διαγράμματα κλάσεων» |
