@@ -71,22 +71,51 @@ language: el
 Το διάγραμμα ιεραρχίας κλάσεων, με τους Γεωργό και Κτηνοτρόφο να κληρονομούν από τον Επαγγελματία:
 
 ```tikz
-\begin{tikzpicture}[aepp]
-  \node[rectangle, draw=black, line width=1.1pt, minimum width=5.4cm, minimum height=0.7cm] (sup_name) at (0, 3.4) {Επαγγελματίας};
-  \node[rectangle, draw=black, line width=1.1pt, minimum width=5.4cm, minimum height=0.7cm] (sup_prop) at (0, 2.7) {ΑΦΜ};
-  \node[rectangle, draw=black, line width=1.1pt, minimum width=5.4cm, minimum height=0.7cm] (sup_meth) at (0, 2.0) {ΥποβάλλειΦορολογικήΔήλωση()};
+\begin{tikzpicture}[
+  aepp,
+  clsTitle/.style={
+    rectangle, draw=black, line width=1.1pt, fill=white,
+    minimum width=6.2cm, minimum height=0.8cm,
+    inner xsep=8pt, align=center, font=\small\bfseries
+  },
+  clsBody/.style={
+    rectangle, draw=black, line width=1.1pt, fill=white,
+    minimum width=6.2cm, text width=5.6cm, minimum height=1.8cm,
+    inner xsep=8pt, inner ysep=8pt,
+    align=left, anchor=north, font=\small
+  }
+]
+  % --- Επαγγελματίας ---
+  \node[clsTitle] (sup_name) at (0, 3.4) {Επαγγελματίας};
+  \node[clsBody] (sup_prop) at (sup_name.south) {%
+    ΑΦΜ:\\[0.55cm]
+    ΥποβάλλειΦορολογικήΔήλωση( )
+  };
+  \draw[line width=0.9pt]
+    ([yshift=0.9cm]sup_prop.south west) -- ([yshift=0.9cm]sup_prop.south east);
 
-  \node[rectangle, draw=black, line width=1.1pt, minimum width=4.2cm, minimum height=0.7cm] (geo_name) at (-3.4, -0.6) {Γεωργός};
-  \node[rectangle, draw=black, line width=1.1pt, minimum width=4.2cm, minimum height=0.7cm] (geo_prop) at (-3.4, -1.3) {Έκταση};
-  \node[rectangle, draw=black, line width=1.1pt, minimum width=4.2cm, minimum height=0.7cm] (geo_meth) at (-3.4, -2.0) {Καλλιεργεί()};
+  % --- Γεωργός ---
+  \node[clsTitle] (geo_name) at (-4.0, -0.6) {Γεωργός};
+  \node[clsBody] (geo_prop) at (geo_name.south) {%
+    Έκταση:\\[0.55cm]
+    Καλλιεργεί( )
+  };
+  \draw[line width=0.9pt]
+    ([yshift=0.9cm]geo_prop.south west) -- ([yshift=0.9cm]geo_prop.south east);
 
-  \node[rectangle, draw=black, line width=1.1pt, minimum width=4.2cm, minimum height=0.7cm] (kti_name) at (3.4, -0.6) {Κτηνοτρόφος};
-  \node[rectangle, draw=black, line width=1.1pt, minimum width=4.2cm, minimum height=0.7cm] (kti_prop) at (3.4, -1.3) {ΑριθμόςΖώων};
-  \node[rectangle, draw=black, line width=1.1pt, minimum width=4.2cm, minimum height=0.7cm] (kti_meth) at (3.4, -2.0) {Εκτρέφει()};
+  % --- Κτηνοτρόφος ---
+  \node[clsTitle] (kti_name) at (4.0, -0.6) {Κτηνοτρόφος};
+  \node[clsBody] (kti_prop) at (kti_name.south) {%
+    ΑριθμόςΖώων:\\[0.55cm]
+    Εκτρέφει( )
+  };
+  \draw[line width=0.9pt]
+    ([yshift=0.9cm]kti_prop.south west) -- ([yshift=0.9cm]kti_prop.south east);
 
-  \coordinate (join) at (0, 0.6);
-  \draw[line] (geo_name.north) -- (-3.4, 0.6) -- (3.4, 0.6) -- (kti_name.north);
-  \draw[inheritArr] (join) -- (sup_meth.south);
+  % --- Σχέση κληρονομικότητας ---
+  \coordinate (join) at (0, 0.2);
+  \draw[line] (geo_name.north) -- (-4.0, 0.2) -- (4.0, 0.2) -- (kti_name.north);
+  \draw[inheritArr] (join) -- (sup_prop.south);
 \end{tikzpicture}
 ```
 
