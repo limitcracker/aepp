@@ -1,5 +1,5 @@
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{aepp-flow}[2026/12/25 v1.7 AEPP Flowchart Ruleset]
+\ProvidesPackage{aepp-flow}[2026/12/25 v1.8 AEPP Flowchart Ruleset]
 
 \RequirePackage{tikz}
 \usetikzlibrary{shapes.geometric, shapes.multipart, arrows.meta, positioning, calc}
@@ -38,6 +38,7 @@
   % Doubly linked list: node with three cells (one = prev, two = text, three = next)
   dnode/.style={
     rectangle split, rectangle split horizontal, rectangle split parts=3,
+    rectangle split part align={center, center, center},
     draw=black, line width=1pt, fill=white, minimum height=1.0cm,
     inner xsep=2pt, inner ysep=6pt
   },
@@ -52,6 +53,8 @@
     line width=0.9pt, draw=black
   },
   nullDot/.style={circle, fill=black, inner sep=1.6pt},
+  % Width of the middle cell of every list node: \begin{tikzpicture}[aepp, listWidth=2.6cm]
+  listWidth/.code={\def\ListCellWidth{#1}},
   % Class diagrams: three boxes glued together (name, properties, methods). \ClassBox draws the outline.
   clsTitle/.style={
     rectangle, draw=black, line width=1.1pt, fill=white,
@@ -106,10 +109,11 @@
 }
 
 % --- Doubly linked list ---
-% The star in \hspace* matters: \nodepart drops a plain space before it and the text moves to the right.
+% The value sits in a box of fixed width, so every node is equally wide and the value stays centred.
 % Usage: \ListNode{name}{x, y}{text}
+\newcommand{\ListCellWidth}{1.4cm}
 \newcommand{\ListNode}[3]{
-  \node[dnode] (#1) at (#2) {\nodepart{one}\hspace{0.18cm}\nodepart{two}\hspace{0.25cm}#3\hspace*{0.25cm}\nodepart{three}\hspace{0.18cm}};
+  \node[dnode] (#1) at (#2) {\nodepart{one}\hspace{0.18cm}\nodepart{two}\makebox[\ListCellWidth][c]{#3}\nodepart{three}\hspace{0.18cm}};
 }
 
 % Both pointers between two consecutive nodes: next (#1 -> #2) and prev (#2 -> #1).
@@ -127,7 +131,7 @@
     in (\p1) -- (\n1, \y1) -- (\n1, \n2) -- (\x2, \n2);
 }
 
-% NULL pointers: a plain dot, low in the prev cell of the first node and high in the next cell of the last node.
+% NULL pointers: a plain dot with no line, arrow or label, low in the prev cell of the first node and high in the next cell of the last node.
 % Usage: \ListEnds{first_node}{last_node}
 \newcommand{\ListEnds}[2]{
   \node[nullDot] at ($(#1.one south)!0.30!(#1.one north)$) {};
