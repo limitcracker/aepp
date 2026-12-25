@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 /*
- * Σχεδίαση διαγράμματος ροής από ΓΛΩΣΣΑ ή ψευδογλώσσα, με τους κανόνες του aepp-flow v1.5.
+ * Σχεδίαση διαγράμματος ροής από ΓΛΩΣΣΑ ή ψευδογλώσσα, με τους κανόνες του aepp-flow v1.6.
  *
  *   node flow.cjs prog.glo -o diagramma            γράφει diagramma.svg και diagramma.tex
  *   --unit ΟΝΟΜΑ      διάγραμμα υποπρογράμματος αντί για το κύριο πρόγραμμα
@@ -167,9 +167,9 @@ function shape(k, s) {
     const H = Math.max(1.1, (w * WIDE) / 2 + h + BOX, ...lines.map((t, i) => (tw(t) * WIDE) / 2 + 2 * (Math.abs((i - (lines.length - 1) / 2) * LH) + TXH) + CLEAR * Math.sqrt(5)));
     return { k, lines, w: 2 * H, h: H };
   }
-  if (k === "io") { const H = Math.max(0.75, h + 0.3), sl = 0.364 * H; return { k, lines, w: Math.max(3, w + 0.35 + 2 * sl), h: H, sl }; }
+  if (k === "io") { const H = Math.max(0.85, h + 0.3), sl = 0.364 * H; return { k, lines, w: Math.max(3, w + 0.35 + 2 * sl), h: H, sl }; }
   if (k === "term") return { k, lines, w: Math.max(2.2, w * 1.42 + 0.3), h: 0.75 };
-  return { k, lines, w: Math.max(2.4, w + 0.4), h: Math.max(0.75, h + 0.3) };
+  return { k, lines, w: Math.max(3, w + 0.4), h: Math.max(0.85, h + 0.3) };
 }
 
 /* ---------- Διάταξη ---------- */
