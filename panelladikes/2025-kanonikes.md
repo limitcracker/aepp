@@ -124,7 +124,7 @@ language: el
   }
 ]
   % --- ΨΗΦΙΑΚΟ ΠΕΡΙΕΧΟΜΕΝΟ ---
-  \node[clsTitle] (sup_name) at (0, 4.0) {ΨΗΦΙΑΚΟ ΠΕΡΙΕΧΟΜΕΝΟ};
+  \node[clsTitle] (sup_name) at (0, 4.3) {ΨΗΦΙΑΚΟ ΠΕΡΙΕΧΟΜΕΝΟ};
   \node[clsBody, minimum height=3.2cm] (sup_prop) at (sup_name.south) {%
     ΚΩΔΙΚΟΣ:\\
     ΤΙΤΛΟΣ:\\
@@ -159,7 +159,7 @@ language: el
   % --- Σχέση κληρονομικότητας ---
   \coordinate (join) at (0, -0.3);
   \draw[line] (vid_name.north) -- (-4.0, -0.3) -- (4.0, -0.3) -- (aud_name.north);
-  \draw[arr]  (join) -- (sup_prop.south);
+  \draw[inheritArr] (join) -- (sup_prop.south);
 \end{tikzpicture}
 ```
 

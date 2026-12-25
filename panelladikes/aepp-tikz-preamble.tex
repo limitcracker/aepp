@@ -44,6 +44,11 @@
     aspect=2.0, inner sep=1.5pt
   },
   merge/.style={coordinate},
+  % Class diagram inheritance: large white triangle, from the subclasses to the parent class
+  inheritArr/.style={
+    -{Triangle[open, fill=white, length=12pt, width=12pt]},
+    line width=1.0pt, draw=black
+  },
   lblH/.style={pos=0.18, above, font=\footnotesize\bfseries},
   lblV/.style={pos=0.35, right, font=\footnotesize\bfseries}
 }

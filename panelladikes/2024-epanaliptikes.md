@@ -166,7 +166,7 @@ language: el
   }
 ]
   % --- ΑΤΟΜΟ ---
-  \node[clsTitle] (sup_name) at (0, 4.0) {ΑΤΟΜΟ};
+  \node[clsTitle] (sup_name) at (0, 4.3) {ΑΤΟΜΟ};
   \node[clsBody, minimum height=3.2cm] (sup_prop) at (sup_name.south) {%
     Όνομα:\\
     Επώνυμο:\\
@@ -200,7 +200,7 @@ language: el
   % --- Σχέση κληρονομικότητας ---
   \coordinate (join) at (0, -0.3);
   \draw[line] (ekp_name.north) -- (-4.0, -0.3) -- (4.0, -0.3) -- (math_name.north);
-  \draw[arr]  (join) -- (sup_prop.south);
+  \draw[inheritArr] (join) -- (sup_prop.south);
 \end{tikzpicture}
 ```
 

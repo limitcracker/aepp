@@ -126,7 +126,7 @@ language: el
   }
 ]
   % --- Όχημα (όπως δίνεται) ---
-  \node[clsTitle] (sup_name) at (0, 3.6) {Όχημα};
+  \node[clsTitle] (sup_name) at (0, 4.05) {Όχημα};
   \node[clsBody] (sup_prop) at (sup_name.south) {%
     κατασκευαστής:\\[0.9cm]
   };
@@ -153,7 +153,7 @@ language: el
   \coordinate (join) at (0, 0.45);
   \draw[line] (bike_name.north) -- (-5.4, 0.45) -- (5.4, 0.45) -- (car_name.north);
   \draw[line] (moto_name.north) -- (join);
-  \draw[arr]  (join) -- (sup_prop.south);
+  \draw[inheritArr] (join) -- (sup_prop.south);
 \end{tikzpicture}
 ```
 
@@ -175,7 +175,7 @@ language: el
   }
 ]
   % --- Όχημα ---
-  \node[clsTitle] (sup_name) at (0, 3.9) {Όχημα};
+  \node[clsTitle] (sup_name) at (0, 4.45) {Όχημα};
   \node[clsBody] (sup_prop) at (sup_name.south) {%
     κατασκευαστής:\\
     κωδικός ενοικίασης:\\[0.55cm]
@@ -218,7 +218,7 @@ language: el
   \coordinate (join) at (0, 0.45);
   \draw[line] (bike_name.north) -- (-5.4, 0.45) -- (5.4, 0.45) -- (car_name.north);
   \draw[line] (moto_name.north) -- (join);
-  \draw[arr]  (join) -- (sup_prop.south);
+  \draw[inheritArr] (join) -- (sup_prop.south);
 \end{tikzpicture}
 ```
 
