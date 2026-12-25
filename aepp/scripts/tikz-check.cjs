@@ -278,6 +278,8 @@ function check(src, base) {
   const pair = new Map();
   // Χωρίς σχήματα ροής, σώμα είναι και όποιο ορθογώνιο έχει γραμμές «Όνομα:» ή «Μέθοδος()», ακόμη κι αν είναι κεντραρισμένο ή μακριά από τον τίτλο.
   const noFlow = !shapes.some((n) => ["term", "io", "cond"].includes(n.k)), members = (n) => noFlow && n.k === "proc" && n.rows.some((t) => /(:|\(\s*\))$/.test(t));
+  // Μέθοδος: παρενθέσεις στο τέλος, χωρίς άνω και κάτω τελεία πριν από αυτές. «Τιμή: 5 (ευρώ)» είναι ιδιότητα.
+  const isMethod = (t) => /^[^:(]*\(.*\)$/.test(t);
   const body = (n) => n.k === "proc" && (n.left || members(n)), FIX = (p) => `Βάλε το με anchor=north στο (${p}.south)`;
   for (const b of shapes.filter(body).sort((x, y) => y.y - x.y)) {
     const under = (x) => x.y - x.h / 2 - b.y - b.h / 2, near = (x, max) => x !== b && x.k === "proc" && Math.abs(x.x - b.x) < (noFlow ? (x.w + b.w) / 2 : 0.3) && under(x) > -0.5 && under(x) < max;
@@ -294,8 +296,8 @@ function check(src, base) {
     if (Math.abs(a.w - b.w) > E) bad.add(`${who}ο τίτλος έχει πλάτος ${nice(a.w)} και ${what} ${nice(b.w)} cm. Δώσε το ίδιο πλάτος, που να χωρά το κείμενο`);
     if (!b.left || !b.wide) bad.add(`${who}το κείμενο δεν αρχίζει από αριστερά. Πρόσθεσε ${[b.left ? "" : "align=left", b.wide ? "" : "text width"].filter(Boolean).join(" και ")}`);
     for (const t of b.rows) if (t) {
-      if (!/:|\)$/.test(t)) bad.add(up ? `${who}η μέθοδος «${t}» δεν έχει παρενθέσεις` : `${who}η ιδιότητα «${t}» δεν έχει άνω και κάτω τελεία`);
-      else if (up && /:$/.test(t)) bad.add(`${who}η ιδιότητα «${t}» είναι στο κουτί των μεθόδων`);
+      if (!isMethod(t) && !/:/.test(t)) bad.add(up ? `${who}η μέθοδος «${t}» δεν έχει παρενθέσεις` : `${who}η ιδιότητα «${t}» δεν έχει άνω και κάτω τελεία, ή η τιμή της δεν είναι στην ίδια γραμμή`);
+      else if (up && !isMethod(t)) bad.add(`${who}η ιδιότητα «${t}» είναι στο κουτί των μεθόδων`);
       if (b.wide && tw(t) * b.thin > b.wide) bad.add(`${who}το «${t}» δεν χωρά στο πλάτος`);
     }
   }
@@ -303,7 +305,7 @@ function check(src, base) {
   for (const [b, a] of pair) if (!b.up) {
     const who = `στην κλάση «${a.t}» `, m = b.meths;
     if (!m) { bad.add(`${who}ιδιότητες και μέθοδοι δεν είναι σε χωριστά κουτιά. Σχεδίασέ την με \\ClassBox`); continue; }
-    for (const t of b.rows) if (/\)$/.test(t)) bad.add(`${who}η μέθοδος «${t}» είναι στο κουτί των ιδιοτήτων`);
+    for (const t of b.rows) if (isMethod(t)) bad.add(`${who}η μέθοδος «${t}» είναι στο κουτί των ιδιοτήτων`);
     if (skipped.size) continue;
     const y = b.y - b.h / 2, low = m.y - m.h / 2, x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, at = (p, x, v) => Math.abs(p.x - x) < 0.1 && Math.abs(p.y - v) < 0.1;
     const cut = lines.filter((l) => l.pts.length === 2 && l.pts.every((p) => Math.abs(p.y - y) < E && p.x > x0 - 0.1 && p.x < x1 + 0.1));
@@ -377,7 +379,7 @@ function check(src, base) {
 const A = "\\s*\\{([^{}]*)\\}", expand = (s) => s
   .replace(/\\usetikzlibrary\s*\{[^{}]*\}/g, "")
   .replace(/clsWidth\s*=\s*([\d.]+)\s*cm/g, (_, w) => `clsTitle/.append style={minimum width=${w}cm}, ` + ["clsAttrs", "clsMeths"].map((k) => `${k}/.append style={minimum width=${w}cm, text width=${w - 0.6}cm}`).join(", "))
-  .replace(new RegExp("\\\\ClassBox\\s*\\{([^{}]*)\\}\\s*\\{([^{}]*)\\}" + "\\s*\\{((?:[^{}]|\\{[^{}]*\\})*)\\}".repeat(3) + "\\s*;?", "g"), "\\node[clsTitle] ($1_name) at ($2) {$3}; \\node[clsAttrs] ($1_attrs) at ($1_name.south) {$4}; \\node[clsMeths] ($1_meths) at ($1_attrs.south) {$5}; \\draw ($1_attrs.north west) -- ($1_meths.south west) -- ($1_meths.south east) -- ($1_attrs.north east); \\draw[dashed] ($1_attrs.south west) -- ($1_attrs.south east);")
+  .replace(new RegExp("\\\\ClassBox\\s*\\{([^{}]*)\\}\\s*\\{([^{}]*)\\}" + "\\s*\\{((?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*)\\}".repeat(3) + "\\s*;?", "g"), "\\node[clsTitle] ($1_name) at ($2) {$3}; \\node[clsAttrs] ($1_attrs) at ($1_name.south) {$4}; \\node[clsMeths] ($1_meths) at ($1_attrs.south) {$5}; \\draw ($1_attrs.north west) -- ($1_meths.south west) -- ($1_meths.south east) -- ($1_attrs.north east); \\draw[dashed] ($1_attrs.south west) -- ($1_attrs.south east);")
   .replace(new RegExp("\\\\ListHead" + A.repeat(4) + "\\s*;?", "g"), "\\node[ptrbox] ($1) at ($2) {$3}; \\draw[simpleArr] ($1.east) -- ++(0.6, 0) |- ($$($4.west)+(0, 0.20)$$);")
   .replace(new RegExp("\\\\ListTail" + A.repeat(4) + "\\s*;?", "g"), "\\node[ptrbox] ($1) at ($2) {$3}; \\draw[simpleArr] ($1.west) -- ++(-0.6, 0) |- ($$($4.east)+(0, -0.20)$$);")
   .replace(new RegExp("\\\\WrapReturnRight" + A.repeat(4), "g"), "\\draw[arr] ($1) -- ($1 |- 0, $3) -- ($4, $3) |- ($2);")
