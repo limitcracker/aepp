@@ -129,10 +129,10 @@ language: el
     ΚΩΔΙΚΟΣ:\\
     ΤΙΤΛΟΣ:\\
     ΚΟΣΤΟΣ ΧΡΗΣΗΣ:\\[0.65cm]
-    ΑΝΑΠΑΡΑΓΩΓΗ()\\
-    ΜΕΤΑΦΟΡΤΩΣΗ()
+    ΑΝΑΠΑΡΑΓΩΓΗ( )\\
+    ΜΕΤΑΦΟΡΤΩΣΗ( )
   };
-  \draw[dashed, line width=0.9pt]
+  \draw[line width=0.9pt]
     ([yshift=1.3cm]sup_prop.south west) -- ([yshift=1.3cm]sup_prop.south east);
 
   % --- ΒΙΝΤΕΟ ---
@@ -141,9 +141,9 @@ language: el
     ΔΗΜΙΟΥΡΓΟΣ:\\
     ΓΛΩΣΣΑ:\\
     ΑΝΑΛΥΣΗ:\\[0.65cm]
-    ΑΝΑΠΑΡΑΓΩΓΗ()
+    ΑΝΑΠΑΡΑΓΩΓΗ( )
   };
-  \draw[dashed, line width=0.9pt]
+  \draw[line width=0.9pt]
     ([yshift=1.3cm]vid_prop.south west) -- ([yshift=1.3cm]vid_prop.south east);
 
   % --- ΗΧΟΣ ---
@@ -151,9 +151,9 @@ language: el
   \node[clsBody, minimum height=3.2cm] (aud_prop) at (aud_name.south) {%
     ΣΥΝΘΕΤΗΣ:\\
     ΡΥΘΜΟΣ ΔΕΙΓΜΑΤΟΛΗΨΙΑΣ:\\[1.15cm]
-    ΑΝΑΠΑΡΑΓΩΓΗ()
+    ΑΝΑΠΑΡΑΓΩΓΗ( )
   };
-  \draw[dashed, line width=0.9pt]
+  \draw[line width=0.9pt]
     ([yshift=1.3cm]aud_prop.south west) -- ([yshift=1.3cm]aud_prop.south east);
 
   % --- Σχέση κληρονομικότητας ---

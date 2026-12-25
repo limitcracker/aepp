@@ -130,23 +130,23 @@ language: el
   \node[clsBody] (sup_prop) at (sup_name.south) {%
     κατασκευαστής:\\[0.9cm]
   };
-  \draw[dashed, line width=0.9pt]
+  \draw[line width=0.9pt]
     ([yshift=0.75cm]sup_prop.south west) -- ([yshift=0.75cm]sup_prop.south east);
 
   % --- Υποκλάσεις (κενές, προς συμπλήρωση) ---
   \node[clsTitle] (bike_name) at (-5.4, -0.6) {Ηλεκτρικό\\ποδήλατο};
   \node[clsBody] (bike_prop) at (bike_name.south) {};
-  \draw[dashed, line width=0.9pt]
+  \draw[line width=0.9pt]
     ([yshift=0.75cm]bike_prop.south west) -- ([yshift=0.75cm]bike_prop.south east);
 
   \node[clsTitle] (moto_name) at (0, -0.6) {Μοτοσυκλέτα};
   \node[clsBody] (moto_prop) at (moto_name.south) {};
-  \draw[dashed, line width=0.9pt]
+  \draw[line width=0.9pt]
     ([yshift=0.75cm]moto_prop.south west) -- ([yshift=0.75cm]moto_prop.south east);
 
   \node[clsTitle] (car_name) at (5.4, -0.6) {Αυτοκίνητο};
   \node[clsBody] (car_prop) at (car_name.south) {};
-  \draw[dashed, line width=0.9pt]
+  \draw[line width=0.9pt]
     ([yshift=0.75cm]car_prop.south west) -- ([yshift=0.75cm]car_prop.south east);
 
   % --- Σχέση κληρονομικότητας ---
@@ -164,12 +164,12 @@ language: el
   aepp,
   clsTitle/.style={
     rectangle, draw=black, line width=1.1pt, fill=white,
-    minimum width=4.6cm, minimum height=0.8cm,
+    minimum width=5.2cm, minimum height=0.8cm,
     inner xsep=8pt, align=center, font=\small\bfseries
   },
   clsBody/.style={
     rectangle, draw=black, line width=1.1pt, fill=white,
-    minimum width=4.6cm, text width=4.0cm, minimum height=2.6cm,
+    minimum width=5.2cm, text width=4.6cm, minimum height=2.6cm,
     inner xsep=8pt, inner ysep=8pt,
     align=left, anchor=north, font=\small
   }
@@ -179,44 +179,44 @@ language: el
   \node[clsBody] (sup_prop) at (sup_name.south) {%
     κατασκευαστής:\\
     κωδικός ενοικίασης:\\[0.55cm]
-    Φρενάρει()
+    Φρενάρει( )
   };
-  \draw[dashed, line width=0.9pt]
+  \draw[line width=0.9pt]
     ([yshift=1.0cm]sup_prop.south west) -- ([yshift=1.0cm]sup_prop.south east);
 
   % --- Ηλεκτρικό ποδήλατο ---
-  \node[clsTitle] (bike_name) at (-5.4, -0.6) {Ηλεκτρικό ποδήλατο};
+  \node[clsTitle] (bike_name) at (-6.0, -0.6) {Ηλεκτρικό ποδήλατο};
   \node[clsBody] (bike_prop) at (bike_name.south) {%
     \strut\\[0.55cm]
-    Φρενάρει()\\
-    Φορτίζεται()
+    Φρενάρει( )\\
+    Φορτίζεται( )
   };
-  \draw[dashed, line width=0.9pt]
+  \draw[line width=0.9pt]
     ([yshift=1.35cm]bike_prop.south west) -- ([yshift=1.35cm]bike_prop.south east);
 
   % --- Μοτοσυκλέτα ---
   \node[clsTitle] (moto_name) at (0, -0.6) {Μοτοσυκλέτα};
   \node[clsBody] (moto_prop) at (moto_name.south) {%
     αριθμός κυκλοφορίας:\\[0.55cm]
-    Φρενάρει()\\
-    ΕφοδιάζεταιΜεΚαύσιμα()
+    Φρενάρει( )\\
+    ΕφοδιάζεταιΜεΚαύσιμα( )
   };
-  \draw[dashed, line width=0.9pt]
+  \draw[line width=0.9pt]
     ([yshift=1.35cm]moto_prop.south west) -- ([yshift=1.35cm]moto_prop.south east);
 
   % --- Αυτοκίνητο ---
-  \node[clsTitle] (car_name) at (5.4, -0.6) {Αυτοκίνητο};
+  \node[clsTitle] (car_name) at (6.0, -0.6) {Αυτοκίνητο};
   \node[clsBody] (car_prop) at (car_name.south) {%
     αριθμός κυκλοφορίας:\\[0.55cm]
-    Φρενάρει()\\
-    ΕφοδιάζεταιΜεΚαύσιμα()
+    Φρενάρει( )\\
+    ΕφοδιάζεταιΜεΚαύσιμα( )
   };
-  \draw[dashed, line width=0.9pt]
+  \draw[line width=0.9pt]
     ([yshift=1.35cm]car_prop.south west) -- ([yshift=1.35cm]car_prop.south east);
 
   % --- Σχέση κληρονομικότητας ---
   \coordinate (join) at (0, 0.45);
-  \draw[line] (bike_name.north) -- (-5.4, 0.45) -- (5.4, 0.45) -- (car_name.north);
+  \draw[line] (bike_name.north) -- (-6.0, 0.45) -- (6.0, 0.45) -- (car_name.north);
   \draw[line] (moto_name.north) -- (join);
   \draw[inheritArr] (join) -- (sup_prop.south);
 \end{tikzpicture}

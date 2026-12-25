@@ -174,8 +174,8 @@ language: el
     Διεύθυνση:\\
     Τηλέφωνο:\\[0.65cm]
   };
-  \draw[dashed, line width=0.9pt]
-    ([yshift=0.65cm]sup_prop.south west) -- ([yshift=0.65cm]sup_prop.south east);
+  \draw[line width=0.9pt]
+    ([yshift=0.5cm]sup_prop.south west) -- ([yshift=0.5cm]sup_prop.south east);
 
   % --- ΕΚΠΑΙΔΕΥΤΙΚΟΣ ---
   \node[clsTitle] (ekp_name) at (-4.0, -1.2) {ΕΚΠΑΙΔΕΥΤΙΚΟΣ};
@@ -184,8 +184,8 @@ language: el
     Ειδικότητα:\\
     ΗμερομηνίαΔιορισμού:\\[0.65cm]
   };
-  \draw[dashed, line width=0.9pt]
-    ([yshift=0.65cm]ekp_prop.south west) -- ([yshift=0.65cm]ekp_prop.south east);
+  \draw[line width=0.9pt]
+    ([yshift=0.5cm]ekp_prop.south west) -- ([yshift=0.5cm]ekp_prop.south east);
 
   % --- ΜΑΘΗΤΗΣ ---
   \node[clsTitle] (math_name) at (4.0, -1.2) {ΜΑΘΗΤΗΣ};
@@ -194,8 +194,8 @@ language: el
     ΗμερομηνίαΕγγραφής:\\
     ΤάξηΕγγραφής:\\[0.65cm]
   };
-  \draw[dashed, line width=0.9pt]
-    ([yshift=0.65cm]math_prop.south west) -- ([yshift=0.65cm]math_prop.south east);
+  \draw[line width=0.9pt]
+    ([yshift=0.5cm]math_prop.south west) -- ([yshift=0.5cm]math_prop.south east);
 
   % --- Σχέση κληρονομικότητας ---
   \coordinate (join) at (0, -0.3);
