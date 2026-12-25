@@ -13,6 +13,7 @@ const fs = require("fs"), path = require("path");
 const { tw } = require("./lib/metrics.cjs");
 
 const TIP = 0.25;   // μήκος αιχμής
+const WHITE = 0.42; // μήκος της λευκής αιχμής (inheritArr)
 const MIN = 0.55;   // ελάχιστο βέλος μαζί με την αιχμή, με ανοχή για την προσέγγιση των μεγεθών
 const E = 0.05, PT = 1 / 28.45;
 const file = process.argv[2];
@@ -79,7 +80,7 @@ function sized(kind, opts, text) {
 /* ---------- Έλεγχος ενός tikzpicture ---------- */
 function check(src, base) {
   const bad = new Set(), skipped = new Set();
-  const st = { ...base }, nodes = {}, shapes = [], labels = [], arrows = [], lines = [];
+  const st = { ...base }, nodes = {}, shapes = [], labels = [], arrows = [], lines = [], seps = [];
   let i = src.match(/^\s*/)[0].length, pic = "";
   if (src[i] === "[") { const e = close(src, i); pic = src.slice(i + 1, e - 1); readStyles(pic, st); i = e; }
 
@@ -197,13 +198,13 @@ function check(src, base) {
     const L = pts.length - 1, first = trim(pts[0], pts[1]), last = trim(pts[L], pts[L - 1]);
     pts[0] = first; pts[L] = last;
     pts = pts.filter((q, j) => !j || Math.hypot(q.x - pts[j - 1].x, q.y - pts[j - 1].y) > 1e-6);
-    if (flat(o, st).some((x) => /dashed$/.test(x)) && pts.length === 2 && Math.abs(pts[0].y - pts[1].y) < E) { // χώρισμα μέσα σε κλάση
-      const x0 = Math.min(pts[0].x, pts[1].x), x1 = Math.max(pts[0].x, pts[1].x), n = shapes.find((b) => b.k === "proc" && Math.abs(pts[0].y - b.y) < b.h / 2 - E && x0 > b.x - b.w / 2 - 0.1 && x1 < b.x + b.w / 2 + 0.1);
-      if (n) { if (x1 - x0 < n.w - 0.2) bad.add(`η διακεκομμένη γραμμή μέσα στο «${n.t}» δεν πάει από άκρη σε άκρη`); return; }
-    }
-    const f = flat(o, st), ptr = o.includes("ptrArr"), arrow = ptr || o.includes("arr") || f.some((x) => /^-?>|->/.test(x));
+    const f = flat(o, st), ptr = o.includes("ptrArr"), arrow = ptr || o.includes("arr") || f.some((x) => /^-?>|->|-\{/.test(x)), white = f.some((x) => /-\{\s*Triangle\s*\[[^\]]*\bopen\b/.test(x));
     if (pts.length < 2) { if (arrow) bad.add(`ένα βέλος στο ${name(first)} δεν έχει καθόλου γραμμή. Απομάκρυνε τα σχήματα`); return; }
-    (arrow ? arrows : lines).push({ pts, ptr });
+    if (!arrow && pts.length === 2 && Math.abs(pts[0].y - pts[1].y) < E) { // ίσως χώρισμα μέσα σε κλάση: κρίνεται όταν βρεθούν οι κλάσεις
+      const x0 = Math.min(pts[0].x, pts[1].x), x1 = Math.max(pts[0].x, pts[1].x), n = shapes.find((b) => b.k === "proc" && Math.abs(pts[0].y - b.y) < b.h / 2 - E && x0 > b.x - b.w / 2 - 0.1 && x1 < b.x + b.w / 2 + 0.1);
+      if (n) { seps.push({ pts, n, w: x1 - x0 }); return; }
+    }
+    (arrow ? arrows : lines).push({ pts, ptr, white });
     if (ptr) pointer(pts);
   }
   // Δείκτης διπλά συνδεδεμένης λίστας: ξεκινά μέσα από το κελί του και καταλήγει στην απέναντι πλευρά.
@@ -221,7 +222,7 @@ function check(src, base) {
     const from = (a.y - own.y) / own.h + 0.5, want = next ? 0.68 : 0.32, end = z.y - to.y, off = next ? 0.2 : -0.15;
     if (Math.abs(from - want) > 0.08) bad.add(`το ${who} ξεκινά σε λάθος ύψος του κελιού (${from.toFixed(2)}). Μέτρα από το south: !${want}!`);
     if (!level && Math.abs(end - off) > 0.06) bad.add(`το ${who} πρέπει να καταλήγει ${next ? "0,2 cm πάνω" : "0,15 cm κάτω"} από τη μέση του «${to.t}»`);
-    if (level && Math.abs(z.y - a.y) > 0.02) bad.add(`το ${who} ενώνει κόμβους στο ίδιο ύψος. Σχεδίασέ το ως μία ευθεία, στο ύψος που ξεκινά`);
+    if (level && pts.some((p) => Math.abs(p.y - a.y) > 0.02)) bad.add(`το ${who} ενώνει κόμβους στο ίδιο ύψος. Σχεδίασέ το ως μία ευθεία, στο ύψος που ξεκινά`);
     a.x = own.x + (next ? 1 : -1) * own.w / 2; // από εδώ και πέρα μετρά μόνο το έξω μέρος
   }
   function listLink(p, q) {
@@ -253,9 +254,9 @@ function check(src, base) {
   // Κλάση: ορθογώνιο με τίτλο και αμέσως κάτω του σώμα με αριστερή στοίχιση.
   const pair = new Map();
   // Χωρίς σχήματα ροής, σώμα είναι και όποιο ορθογώνιο έχει γραμμές «Όνομα:» ή «Μέθοδος()», ακόμη κι αν είναι κεντραρισμένο ή μακριά από τον τίτλο.
-  const noFlow = !shapes.some((n) => ["term", "io", "cond"].includes(n.k)), members = (n) => noFlow && n.k === "proc" && n.rows.some((t) => /(:|\(\))$/.test(t));
+  const noFlow = !shapes.some((n) => ["term", "io", "cond"].includes(n.k)), members = (n) => noFlow && n.k === "proc" && n.rows.some((t) => /(:|\(\s*\))$/.test(t));
   for (const b of shapes) if (b.k === "proc" && (b.left || members(b))) {
-    const under = (x) => x.y - x.h / 2 - b.y - b.h / 2, max = members(b) ? 2 : 0.5;
+    const under = (x) => x.y - x.h / 2 - b.y - b.h / 2, max = members(b) ? 2 + 1e-6 : 0.5;
     const a = shapes.filter((x) => x !== b && x.k === "proc" && !x.left && !members(x) && Math.abs(x.x - b.x) < (noFlow ? (x.w + b.w) / 2 : 0.3) && under(x) > -0.5 && under(x) < max).sort((x, y) => Math.abs(under(x)) - Math.abs(under(y)) || Math.abs(x.x - b.x) - Math.abs(y.x - b.x))[0]; if (!a) continue;
     // Κλάση σε τρία χωριστά ορθογώνια (τίτλος, ιδιότητες, μέθοδοι): άλλη διάταξη, δεν ελέγχεται εδώ.
     if (!b.left && shapes.some((x) => x !== a && x !== b && x.k === "proc" && Math.abs(x.x - a.x) < E && Math.abs(x.y - x.h / 2 - a.y - a.h / 2) < E)) continue;
@@ -267,6 +268,13 @@ function check(src, base) {
     for (const t of b.rows) if (t && !/:|\)$/.test(t)) bad.add(`στην κλάση «${a.t}» η ιδιότητα «${t}» δεν έχει άνω και κάτω τελεία`);
     if (b.wide) for (const t of b.rows) if (tw(t) * b.thin > b.wide) bad.add(`στην κλάση «${a.t}» το «${t}» δεν χωρά στο πλάτος`);
   }
+  for (const s of seps) {
+    if (!pair.has(s.n) && !members(s.n)) lines.push(s);
+    else if (s.w < s.n.w - 0.2) bad.add(`η γραμμή που χωρίζει ιδιότητες και μεθόδους στο «${s.n.t}» δεν πάει από άκρη σε άκρη`);
+  }
+  // Κληρονομικότητα: βέλος που καταλήγει σε κλάση έχει μεγάλη λευκή αιχμή.
+  const classes = new Set([...pair.keys(), ...pair.values()]);
+  for (const a of arrows) { const z = a.pts[a.pts.length - 1]; if (z.n && classes.has(z.n) && !a.white) bad.add(`το βέλος προς την κλάση «${(pair.get(z.n) || z.n).t}» δεν είναι το μεγάλο λευκό. Σχεδίασέ το με inheritArr`); }
   const flow = shapes.some((n) => n.k !== "circle"), segs = [];
   for (const a of [...arrows, ...lines]) for (let j = 1; j < a.pts.length; j++) segs.push({ a: a.pts[j - 1], b: a.pts[j], of: a, last: j === a.pts.length - 1 });
   const len = (s) => Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y);
@@ -275,7 +283,8 @@ function check(src, base) {
   const onBar = (p) => segs.some((s) => lines.includes(s.of) && Math.abs(s.a.y - s.b.y) < E && len(s) > E && on(p, s) !== null);
   for (const a of arrows) {
     const P = a.pts, z = P[P.length - 1], q = P[P.length - 2], s = { a: q, b: z };
-    if (len(s) < MIN) bad.add(`στο βέλος ${name(P[0])} → ${name(z)} φαίνεται γραμμή μόνο ${nice(len(s) - TIP)} cm πριν από την αιχμή. Απομάκρυνε τα σχήματα`);
+    const tip = a.white ? WHITE : TIP;
+    if (len(s) < MIN - TIP + tip) bad.add(`στο βέλος ${name(P[0])} → ${name(z)} φαίνεται γραμμή μόνο ${nice(len(s) - tip)} cm πριν από την αιχμή. Απομάκρυνε τα σχήματα`);
     if (z.n && z.n.k === "cond" && z.side !== "north") bad.add(`το βέλος ${name(P[0])} → ${name(z)} μπαίνει στον ρόμβο από το πλάι. Κατάληξε στη γραμμή πάνω από τον ρόμβο`);
     for (const b of [...arrows, ...lines]) if (b !== a) {
       // Ένα βέλος που συνεχίζει ίσια εκεί όπου τελειώνει άλλο: ήταν ένα και έσπασε.

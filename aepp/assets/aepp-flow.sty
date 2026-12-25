@@ -42,7 +42,12 @@
     {Circle[length=4pt,width=4pt]}-{Latex[length=5pt,width=4pt]},
     line width=0.9pt, draw=black
   },
-  nullDot/.style={circle, fill=black, inner sep=1.6pt}
+  nullDot/.style={circle, fill=black, inner sep=1.6pt},
+  % Class diagram inheritance: large white triangle, from the subclasses to the parent class
+  inheritArr/.style={
+    -{Triangle[open, fill=white, length=12pt, width=12pt]},
+    line width=1.0pt, draw=black
+  }
 }
 
 % --- Helper Macros ---
