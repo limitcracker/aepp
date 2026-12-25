@@ -140,7 +140,8 @@ function check(src, base) {
       else throw new Error("μορφή");
     }
     const f = flat(o, st), k = ["term", "proc", "io", "cond", "dnode"].find((x) => o.includes(x)) || (f.includes("circle") ? "circle" : f.includes("diamond") ? "cond" : f.includes("trapezium") ? "io" : f.includes("ellipse") ? "term" : f.some((x) => /^(rectangle|draw)\b/.test(x)) ? "proc" : null);
-    if (f.includes("fill=black") && f.includes("circle")) return; // τελεία NULL
+    // Τελεία NULL: nullDot, ή γεμάτος κύκλος χωρίς όνομα μέσα σε κόμβο λίστας. Κάθε άλλος κύκλος είναι κορυφή.
+    if (o.includes("nullDot") || (!name && at && f.includes("circle") && f.includes("fill=black") && shapes.some((n) => n.k === "dnode" && Math.abs(at.x - n.x) < n.w / 2 && Math.abs(at.y - n.y) < n.h / 2))) return;
     if (k === "dnode") text = text || "";
     const sz = f.includes("coordinate") ? { w: 0, h: 0 } : sized(k, f, text || ""), pos = at || relative(o, sz) || (o.some((x) => /\bof\b/.test(x)) ? null : { x: 0, y: 0 });
     if (!pos) throw new Error("θέση");
@@ -179,6 +180,8 @@ function check(src, base) {
         const a = pts[pts.length - 1];
         if (a && op === "|-") pts.push({ x: a.x, y: q.y }); if (a && op === "-|") pts.push({ x: q.x, y: a.y });
         pts.push(q); if (wait.length) flush();
+      } else if (/^coordinate\s*\([^()]+\)/.test(s.slice(p)) && pts.length) { // όνομα στο τελευταίο σημείο
+        const m = s.slice(p).match(/^coordinate\s*\(([^()]+)\)/), q = pts[pts.length - 1]; nodes[m[1].trim()] = { x: q.x, y: q.y }; p += m[0].length;
       } else if (s.startsWith("node", p)) {
         p += 4; const l = { o: [], t: "" };
         while (p < s.length && !l.t) { if (/\s/.test(s[p])) p++; else if (s[p] === "[") { const e = close(s, p); l.o.push(...options(s.slice(p + 1, e - 1))); p = e; } else if (s[p] === "{") { const e = close(s, p); l.t = s.slice(p + 1, e - 1) || " "; p = e; } else throw new Error("ετικέτα"); }
@@ -194,7 +197,10 @@ function check(src, base) {
     const L = pts.length - 1, first = trim(pts[0], pts[1]), last = trim(pts[L], pts[L - 1]);
     pts[0] = first; pts[L] = last;
     pts = pts.filter((q, j) => !j || Math.hypot(q.x - pts[j - 1].x, q.y - pts[j - 1].y) > 1e-6);
-    if (flat(o, st).includes("dashed")) return; // χώρισμα μέσα σε κλάση
+    if (flat(o, st).some((x) => /dashed$/.test(x)) && pts.length === 2 && Math.abs(pts[0].y - pts[1].y) < E) { // χώρισμα μέσα σε κλάση
+      const x0 = Math.min(pts[0].x, pts[1].x), x1 = Math.max(pts[0].x, pts[1].x), n = shapes.find((b) => b.k === "proc" && Math.abs(pts[0].y - b.y) < b.h / 2 - E && x0 > b.x - b.w / 2 - 0.1 && x1 < b.x + b.w / 2 + 0.1);
+      if (n) { if (x1 - x0 < n.w - 0.2) bad.add(`η διακεκομμένη γραμμή μέσα στο «${n.t}» δεν πάει από άκρη σε άκρη`); return; }
+    }
     const f = flat(o, st), ptr = o.includes("ptrArr"), arrow = ptr || o.includes("arr") || f.some((x) => /^-?>|->/.test(x));
     if (pts.length < 2) { if (arrow) bad.add(`ένα βέλος στο ${name(first)} δεν έχει καθόλου γραμμή. Απομάκρυνε τα σχήματα`); return; }
     (arrow ? arrows : lines).push({ pts, ptr });
@@ -209,14 +215,17 @@ function check(src, base) {
     const next = a.part === "three", who = `${next ? "next" : "prev"} «${own.t}» → «${to.t}»`;
     if (next !== to.x > own.x) bad.add(`το ${who} ξεκινά από λάθος κελί`);
     if (next ? z.x > to.x : z.x < to.x) bad.add(`το ${who} δεν μπαίνει από την απέναντι πλευρά`);
-    if (next ? a.y < own.y + E : a.y > own.y - E) bad.add(`το ${who} ξεκινά από το ${next ? "κάτω" : "πάνω"} μέρος του κελιού. Μέτρα από το south: ${next ? "!0.68!" : "!0.32!"}`);
-    if (next ? z.y < to.y + E : z.y > to.y - E) bad.add(`το ${who} πρέπει να καταλήγει ${next ? "ψηλότερα" : "χαμηλότερα"} από τη μέση του «${to.t}»`);
+    const l = own.x < to.x ? own : to, q = l === own ? to : own, gap = q.x - q.w / 2 - l.x - l.w / 2, dy = Math.abs(own.y - to.y), level = dy < 0.07;
+    if (gap < 1.65) bad.add(`οι κόμβοι «${l.t}» και «${q.t}» απέχουν ${nice(gap)} cm. Άφησε τουλάχιστον 1,7 cm κενό για τους δείκτες`);
+    if (!level && dy < 0.8 - 1e-6) bad.add(`οι κόμβοι «${l.t}» και «${q.t}» έχουν μικρή διαφορά ύψους. Βάλε τους στο ίδιο ύψος ή με διαφορά 0,8 cm και πάνω`);
+    const from = (a.y - own.y) / own.h + 0.5, want = next ? 0.68 : 0.32, end = z.y - to.y, off = next ? 0.2 : -0.15;
+    if (Math.abs(from - want) > 0.08) bad.add(`το ${who} ξεκινά σε λάθος ύψος του κελιού (${from.toFixed(2)}). Μέτρα από το south: !${want}!`);
+    if (!level && Math.abs(end - off) > 0.06) bad.add(`το ${who} πρέπει να καταλήγει ${next ? "0,2 cm πάνω" : "0,15 cm κάτω"} από τη μέση του «${to.t}»`);
+    if (level && Math.abs(z.y - a.y) > 0.02) bad.add(`το ${who} ενώνει κόμβους στο ίδιο ύψος. Σχεδίασέ το ως μία ευθεία, στο ύψος που ξεκινά`);
     a.x = own.x + (next ? 1 : -1) * own.w / 2; // από εδώ και πέρα μετρά μόνο το έξω μέρος
   }
   function listLink(p, q) {
     const a = nodes[p], b = nodes[q]; if (!a || !b || a.k !== "dnode" || b.k !== "dnode") throw new Error("κόμβος λίστας");
-    if (b.x - b.w / 2 - a.x - a.w / 2 < 1.65) bad.add(`οι κόμβοι «${a.t}» και «${b.t}» απέχουν ${nice(b.x - b.w / 2 - a.x - a.w / 2)} cm. Άφησε τουλάχιστον 1,7 cm κενό για τους δείκτες`);
-    if (Math.abs(a.y - b.y) > E && Math.abs(a.y - b.y) < 0.8) bad.add(`οι κόμβοι «${a.t}» και «${b.t}» έχουν μικρή διαφορά ύψους. Βάλε τους στο ίδιο ύψος ή με διαφορά 0,8 cm και πάνω`);
     const mid = (a.x + a.w / 2 + b.x - b.w / 2) / 2, d = b.y < a.y ? 0.3 : -0.3, level = Math.abs(a.y - b.y) < 0.07;
     const path = (u, v, part, t, lane, end) => { const s = part === "three" ? 1 : -1, y = u.y + (t - 0.5) * u.h, w = level ? y : v.y + end, X = v.x - (s * v.w) / 2;
       const P = [{ x: u.x + (s * (u.w - u.side)) / 2, y, n: u, part }, { x: lane, y }, { x: lane, y: w }, { x: X, y: w }].filter((c, j, A) => !level || j === 0 || j === A.length - 1);
@@ -243,13 +252,18 @@ function check(src, base) {
   /* Κανόνες */
   // Κλάση: ορθογώνιο με τίτλο και αμέσως κάτω του σώμα με αριστερή στοίχιση.
   const pair = new Map();
-  for (const b of shapes) if (b.k === "proc" && b.left) {
-    const a = shapes.find((x) => x !== b && x.k === "proc" && !x.left && Math.abs(x.x - b.x) < 0.3 && Math.abs(x.y - x.h / 2 - b.y - b.h / 2) < 0.5); if (!a) continue;
+  // Χωρίς σχήματα ροής, σώμα είναι και όποιο ορθογώνιο έχει γραμμές «Όνομα:» ή «Μέθοδος()», ακόμη κι αν είναι κεντραρισμένο ή μακριά από τον τίτλο.
+  const noFlow = !shapes.some((n) => ["term", "io", "cond"].includes(n.k)), members = (n) => noFlow && n.k === "proc" && n.rows.some((t) => /(:|\(\))$/.test(t));
+  for (const b of shapes) if (b.k === "proc" && (b.left || members(b))) {
+    const under = (x) => x.y - x.h / 2 - b.y - b.h / 2, max = members(b) ? 2 : 0.5;
+    const a = shapes.filter((x) => x !== b && x.k === "proc" && !x.left && !members(x) && Math.abs(x.x - b.x) < (noFlow ? (x.w + b.w) / 2 : 0.3) && under(x) > -0.5 && under(x) < max).sort((x, y) => Math.abs(under(x)) - Math.abs(under(y)) || Math.abs(x.x - b.x) - Math.abs(y.x - b.x))[0]; if (!a) continue;
+    // Κλάση σε τρία χωριστά ορθογώνια (τίτλος, ιδιότητες, μέθοδοι): άλλη διάταξη, δεν ελέγχεται εδώ.
+    if (!b.left && shapes.some((x) => x !== a && x !== b && x.k === "proc" && Math.abs(x.x - a.x) < E && Math.abs(x.y - x.h / 2 - a.y - a.h / 2) < E)) continue;
     pair.set(b, a);
-    const gap = a.y - a.h / 2 - b.y - b.h / 2;
-    if (Math.abs(gap) > E) bad.add(`στην κλάση «${a.t}» ο τίτλος και το σώμα δεν ακουμπούν ακριβώς. Βάλε το σώμα με anchor=north στο (τίτλος.south)`);
+    if (Math.abs(under(a)) > E) bad.add(`στην κλάση «${a.t}» ο τίτλος και το σώμα δεν ακουμπούν ακριβώς. Βάλε το σώμα με anchor=north στο (τίτλος.south)`);
+    if (Math.abs(a.x - b.x) > E) bad.add(`στην κλάση «${a.t}» το σώμα είναι ${nice(Math.abs(a.x - b.x))} cm πιο ${b.x > a.x ? "δεξιά" : "αριστερά"} από τον τίτλο. Βάλε το σώμα με anchor=north στο (τίτλος.south)`);
     if (Math.abs(a.w - b.w) > E) bad.add(`στην κλάση «${a.t}» ο τίτλος έχει πλάτος ${nice(a.w)} και το σώμα ${nice(b.w)} cm. Δώσε το ίδιο πλάτος, που να χωρά το κείμενο`);
-    if (!b.wide) bad.add(`στην κλάση «${a.t}» οι ιδιότητες δεν αρχίζουν από αριστερά. Πρόσθεσε text width στο σώμα`);
+    if (!b.left || !b.wide) bad.add(`στην κλάση «${a.t}» οι ιδιότητες δεν αρχίζουν από αριστερά. Πρόσθεσε ${[b.left ? "" : "align=left", b.wide ? "" : "text width"].filter(Boolean).join(" και ")} στο σώμα`);
     for (const t of b.rows) if (t && !/:|\)$/.test(t)) bad.add(`στην κλάση «${a.t}» η ιδιότητα «${t}» δεν έχει άνω και κάτω τελεία`);
     if (b.wide) for (const t of b.rows) if (tw(t) * b.thin > b.wide) bad.add(`στην κλάση «${a.t}» το «${t}» δεν χωρά στο πλάτος`);
   }
