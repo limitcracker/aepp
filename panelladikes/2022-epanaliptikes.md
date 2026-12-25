@@ -86,7 +86,7 @@ language: el
 
   \coordinate (join) at (0, 0.6);
   \draw[line] (geo_name.north) -- (-3.4, 0.6) -- (3.4, 0.6) -- (kti_name.north);
-  \draw[arr] (join) -- (sup_meth.south);
+  \draw[inheritArr] (join) -- (sup_meth.south);
 \end{tikzpicture}
 ```
 

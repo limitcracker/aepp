@@ -182,12 +182,12 @@ language: el
     Φρενάρει()
   };
   \draw[dashed, line width=0.9pt]
-    ([yshift=0.85cm]sup_prop.south west) -- ([yshift=0.85cm]sup_prop.south east);
+    ([yshift=1.0cm]sup_prop.south west) -- ([yshift=1.0cm]sup_prop.south east);
 
   % --- Ηλεκτρικό ποδήλατο ---
   \node[clsTitle] (bike_name) at (-5.4, -0.6) {Ηλεκτρικό ποδήλατο};
   \node[clsBody] (bike_prop) at (bike_name.south) {%
-    \\[0.55cm]
+    \strut\\[0.55cm]
     Φρενάρει()\\
     Φορτίζεται()
   };
