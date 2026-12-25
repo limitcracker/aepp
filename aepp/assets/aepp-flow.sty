@@ -2,7 +2,7 @@
 \ProvidesPackage{aepp-flow}[2026/12/24 v1.5 AEPP Flowchart Ruleset]
 
 \RequirePackage{tikz}
-\usetikzlibrary{shapes.geometric, arrows.meta, positioning, calc}
+\usetikzlibrary{shapes.geometric, shapes.multipart, arrows.meta, positioning, calc}
 
 % Global Styles
 \tikzset{
@@ -32,7 +32,17 @@
   },
   merge/.style={coordinate},
   lblH/.style={midway, above=2pt, font=\footnotesize\bfseries},
-  lblV/.style={pos=0.35, right=2pt, font=\footnotesize\bfseries}
+  lblV/.style={pos=0.35, right=2pt, font=\footnotesize\bfseries},
+  % Doubly linked list: node with three cells (one = prev, two = text, three = next)
+  dnode/.style={
+    rectangle split, rectangle split horizontal, rectangle split parts=3,
+    draw=black, line width=1.1pt, fill=white, minimum height=0.75cm
+  },
+  ptrArr/.style={
+    {Circle[length=4pt,width=4pt]}-{Latex[length=5pt,width=4pt]},
+    line width=0.9pt, draw=black
+  },
+  nullDot/.style={circle, fill=black, inner sep=1.6pt}
 }
 
 % --- Helper Macros ---
@@ -55,4 +65,32 @@
 % Usage: \WrapFalseLeft{from_anchor}{to_node}{lane_x}{bottom_y}{label}
 \newcommand{\WrapFalseLeft}[5]{
   \draw[arr] (#1) -- (#3, 0 |- #1) node[lblH] {#5} -- (#3, #4) -| (#2);
+}
+
+% --- Doubly linked list ---
+% Usage: \ListNode{name}{x, y}{text}
+\newcommand{\ListNode}[3]{
+  \node[dnode] (#1) at (#2) {\nodepart{one}\hspace{0.18cm}\nodepart{two}#3\nodepart{three}\hspace{0.18cm}};
+}
+
+% Both pointers between two consecutive nodes: next (#1 -> #2) and prev (#2 -> #1).
+% The vertical lanes sit 0.3cm on either side of the middle of the gap and swap with the slope,
+% so the two pointers never cross. Nodes at the same height get two straight arrows.
+% Usage: \ListLink{left_node}{right_node}
+\newcommand{\ListLink}[2]{
+  \draw[ptrArr] let \p1=($(#1.three south)!0.68!(#1.three north)$), \p2=(#1.east), \p3=(#2.west),
+    \n1={(\x2+\x3)/2 + (\y3<\y2 ? 0.3cm : -0.3cm)},
+    \n2={abs(\y3-\y2)<2pt ? \y1 : \y3+0.2cm}
+    in (\p1) -- (\n1, \y1) -- (\n1, \n2) -- (\x3, \n2);
+  \draw[ptrArr] let \p1=($(#2.one south)!0.32!(#2.one north)$), \p2=(#1.east), \p3=(#2.west),
+    \n1={(\x2+\x3)/2 + (\y3<\y2 ? -0.3cm : 0.3cm)},
+    \n2={abs(\y3-\y2)<2pt ? \y1 : \y2-0.15cm}
+    in (\p1) -- (\n1, \y1) -- (\n1, \n2) -- (\x2, \n2);
+}
+
+% NULL pointers: prev of the first node and next of the last node, a plain dot inside the cell.
+% Usage: \ListEnds{first_node}{last_node}
+\newcommand{\ListEnds}[2]{
+  \node[nullDot] at ($(#1.one south)!0.5!(#1.one north)$) {};
+  \node[nullDot] at ($(#2.three south)!0.5!(#2.three north)$) {};
 }
