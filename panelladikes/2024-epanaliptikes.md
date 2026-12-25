@@ -151,56 +151,24 @@ language: el
 β) Η υπερκλάση Άτομο έχει ιδιότητες: όνομα, επώνυμο, όνομα πατέρα, διεύθυνση, τηλέφωνο.
 
 ```tikz
-\begin{tikzpicture}[
-  aepp,
-  clsTitle/.style={
-    rectangle, draw=black, line width=1.1pt, fill=white,
-    minimum width=6.2cm, minimum height=0.8cm,
-    inner xsep=8pt, align=center, font=\small\bfseries
-  },
-  clsBody/.style={
-    rectangle, draw=black, line width=1.1pt, fill=white,
-    minimum width=6.2cm, text width=5.6cm,
-    inner xsep=8pt, inner ysep=8pt,
-    align=left, anchor=north, font=\small
-  }
-]
+\begin{tikzpicture}[aepp, clsWidth=6.2cm]
   % --- ΑΤΟΜΟ ---
-  \node[clsTitle] (sup_name) at (0, 4.3) {ΑΤΟΜΟ};
-  \node[clsBody, minimum height=3.2cm] (sup_prop) at (sup_name.south) {%
-    Όνομα:\\
-    Επώνυμο:\\
-    ΌνομαΠατέρα:\\
-    Διεύθυνση:\\
-    Τηλέφωνο:\\[0.65cm]
-  };
-  \draw[line width=0.9pt]
-    ([yshift=0.5cm]sup_prop.south west) -- ([yshift=0.5cm]sup_prop.south east);
-
+  \ClassBox{sup}{0, 4.5}{ΑΤΟΜΟ}
+    {Όνομα:\\ Επώνυμο:\\ ΌνομαΠατέρα:\\ Διεύθυνση:\\ Τηλέφωνο:}
+    {\strut}
   % --- ΕΚΠΑΙΔΕΥΤΙΚΟΣ ---
-  \node[clsTitle] (ekp_name) at (-4.0, -1.2) {ΕΚΠΑΙΔΕΥΤΙΚΟΣ};
-  \node[clsBody, minimum height=2.6cm] (ekp_prop) at (ekp_name.south) {%
-    ΑριθμόςΜητρώουΕκπαιδευτικού:\\
-    Ειδικότητα:\\
-    ΗμερομηνίαΔιορισμού:\\[0.65cm]
-  };
-  \draw[line width=0.9pt]
-    ([yshift=0.5cm]ekp_prop.south west) -- ([yshift=0.5cm]ekp_prop.south east);
-
+  \ClassBox{ekp}{-4.0, -1.2}{ΕΚΠΑΙΔΕΥΤΙΚΟΣ}
+    {ΑριθμόςΜητρώουΕκπαιδευτικού:\\ Ειδικότητα:\\ ΗμερομηνίαΔιορισμού:}
+    {\strut}
   % --- ΜΑΘΗΤΗΣ ---
-  \node[clsTitle] (math_name) at (4.0, -1.2) {ΜΑΘΗΤΗΣ};
-  \node[clsBody, minimum height=2.6cm] (math_prop) at (math_name.south) {%
-    ΑριθμόςΜητρώουΜαθητή:\\
-    ΗμερομηνίαΕγγραφής:\\
-    ΤάξηΕγγραφής:\\[0.65cm]
-  };
-  \draw[line width=0.9pt]
-    ([yshift=0.5cm]math_prop.south west) -- ([yshift=0.5cm]math_prop.south east);
+  \ClassBox{math}{4.0, -1.2}{ΜΑΘΗΤΗΣ}
+    {ΑριθμόςΜητρώουΜαθητή:\\ ΗμερομηνίαΕγγραφής:\\ ΤάξηΕγγραφής:}
+    {\strut}
 
   % --- Σχέση κληρονομικότητας ---
   \coordinate (join) at (0, -0.3);
   \draw[line] (ekp_name.north) -- (-4.0, -0.3) -- (4.0, -0.3) -- (math_name.north);
-  \draw[inheritArr] (join) -- (sup_prop.south);
+  \draw[inheritArr] (join) -- (sup_meths.south);
 \end{tikzpicture}
 ```
 

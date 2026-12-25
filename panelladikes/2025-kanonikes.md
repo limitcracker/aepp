@@ -109,57 +109,24 @@ language: el
 **Λύση (ενδεικτική)**
 
 ```tikz
-\begin{tikzpicture}[
-  aepp,
-  clsTitle/.style={
-    rectangle, draw=black, line width=1.1pt, fill=white,
-    minimum width=6.2cm, minimum height=0.8cm,
-    inner xsep=8pt, align=center, font=\small\bfseries
-  },
-  clsBody/.style={
-    rectangle, draw=black, line width=1.1pt, fill=white,
-    minimum width=6.2cm, text width=5.6cm,
-    inner xsep=8pt, inner ysep=8pt,
-    align=left, anchor=north, font=\small
-  }
-]
+\begin{tikzpicture}[aepp, clsWidth=6.2cm]
   % --- ΨΗΦΙΑΚΟ ΠΕΡΙΕΧΟΜΕΝΟ ---
-  \node[clsTitle] (sup_name) at (0, 4.3) {ΨΗΦΙΑΚΟ ΠΕΡΙΕΧΟΜΕΝΟ};
-  \node[clsBody, minimum height=3.2cm] (sup_prop) at (sup_name.south) {%
-    ΚΩΔΙΚΟΣ:\\
-    ΤΙΤΛΟΣ:\\
-    ΚΟΣΤΟΣ ΧΡΗΣΗΣ:\\[0.65cm]
-    ΑΝΑΠΑΡΑΓΩΓΗ( )\\
-    ΜΕΤΑΦΟΡΤΩΣΗ( )
-  };
-  \draw[line width=0.9pt]
-    ([yshift=1.3cm]sup_prop.south west) -- ([yshift=1.3cm]sup_prop.south east);
-
+  \ClassBox{sup}{0, 4.1}{ΨΗΦΙΑΚΟ ΠΕΡΙΕΧΟΜΕΝΟ}
+    {ΚΩΔΙΚΟΣ:\\ ΤΙΤΛΟΣ:\\ ΚΟΣΤΟΣ ΧΡΗΣΗΣ:}
+    {ΑΝΑΠΑΡΑΓΩΓΗ()\\ ΜΕΤΑΦΟΡΤΩΣΗ()}
   % --- ΒΙΝΤΕΟ ---
-  \node[clsTitle] (vid_name) at (-4.0, -1.2) {ΒΙΝΤΕΟ};
-  \node[clsBody, minimum height=3.2cm] (vid_prop) at (vid_name.south) {%
-    ΔΗΜΙΟΥΡΓΟΣ:\\
-    ΓΛΩΣΣΑ:\\
-    ΑΝΑΛΥΣΗ:\\[0.65cm]
-    ΑΝΑΠΑΡΑΓΩΓΗ( )
-  };
-  \draw[line width=0.9pt]
-    ([yshift=1.3cm]vid_prop.south west) -- ([yshift=1.3cm]vid_prop.south east);
-
+  \ClassBox{vid}{-4.0, -1.2}{ΒΙΝΤΕΟ}
+    {ΔΗΜΙΟΥΡΓΟΣ:\\ ΓΛΩΣΣΑ:\\ ΑΝΑΛΥΣΗ:}
+    {ΑΝΑΠΑΡΑΓΩΓΗ()}
   % --- ΗΧΟΣ ---
-  \node[clsTitle] (aud_name) at (4.0, -1.2) {ΗΧΟΣ};
-  \node[clsBody, minimum height=3.2cm] (aud_prop) at (aud_name.south) {%
-    ΣΥΝΘΕΤΗΣ:\\
-    ΡΥΘΜΟΣ ΔΕΙΓΜΑΤΟΛΗΨΙΑΣ:\\[1.15cm]
-    ΑΝΑΠΑΡΑΓΩΓΗ( )
-  };
-  \draw[line width=0.9pt]
-    ([yshift=1.3cm]aud_prop.south west) -- ([yshift=1.3cm]aud_prop.south east);
+  \ClassBox{aud}{4.0, -1.2}{ΗΧΟΣ}
+    {ΣΥΝΘΕΤΗΣ:\\ ΡΥΘΜΟΣ ΔΕΙΓΜΑΤΟΛΗΨΙΑΣ:}
+    {ΑΝΑΠΑΡΑΓΩΓΗ()}
 
   % --- Σχέση κληρονομικότητας ---
   \coordinate (join) at (0, -0.3);
   \draw[line] (vid_name.north) -- (-4.0, -0.3) -- (4.0, -0.3) -- (aud_name.north);
-  \draw[inheritArr] (join) -- (sup_prop.south);
+  \draw[inheritArr] (join) -- (sup_meths.south);
 \end{tikzpicture}
 ```
 

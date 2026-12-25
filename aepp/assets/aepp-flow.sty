@@ -1,5 +1,5 @@
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{aepp-flow}[2026/12/25 v1.6 AEPP Flowchart Ruleset]
+\ProvidesPackage{aepp-flow}[2026/12/25 v1.7 AEPP Flowchart Ruleset]
 
 \RequirePackage{tikz}
 \usetikzlibrary{shapes.geometric, shapes.multipart, arrows.meta, positioning, calc}
@@ -52,6 +52,30 @@
     line width=0.9pt, draw=black
   },
   nullDot/.style={circle, fill=black, inner sep=1.6pt},
+  % Class diagrams: three boxes glued together (name, properties, methods). \ClassBox draws the outline.
+  clsTitle/.style={
+    rectangle, draw=black, line width=1.1pt, fill=white,
+    minimum width=4.8cm, minimum height=0.8cm,
+    inner xsep=8pt, align=center, font=\small\bfseries
+  },
+  clsAttrs/.style={
+    rectangle, draw=none, fill=white,
+    minimum width=4.8cm, text width=4.2cm,
+    outer sep=0pt, inner xsep=8pt, inner ysep=6pt,
+    align=left, anchor=north, font=\small
+  },
+  clsMeths/.style={
+    rectangle, draw=none, fill=white,
+    minimum width=4.8cm, text width=4.2cm,
+    outer sep=0pt, inner xsep=8pt, inner ysep=6pt,
+    align=left, anchor=north, font=\small
+  },
+  % Width of every class in a diagram: \begin{tikzpicture}[aepp, clsWidth=6.2cm]
+  clsWidth/.style={
+    clsTitle/.append style={minimum width=#1},
+    clsAttrs/.append style={minimum width=#1, text width=#1-0.6cm},
+    clsMeths/.append style={minimum width=#1, text width=#1-0.6cm}
+  },
   % Class diagram inheritance: large white triangle, from the subclasses to the parent class
   inheritArr/.style={
     -{Triangle[open, fill=white, length=12pt, width=12pt]},
@@ -122,4 +146,16 @@
 \newcommand{\ListTail}[4]{
   \node[ptrbox] (#1) at (#2) {#3};
   \draw[simpleArr] (#1.west) -- ++(-0.6, 0) |- ($(#4.east)+(0, -0.20)$);
+}
+
+% --- Class diagram ---
+% \strut keeps every line equally tall. The dashed line sits exactly between properties and methods, however many there are.
+% Nodes: name_name, name_attrs, name_meths. For an empty part write \strut.
+% Usage: \ClassBox{name}{x, y}{title}{properties}{methods}
+\newcommand{\ClassBox}[5]{
+  \node[clsTitle] (#1_name)  at (#2) {#3};
+  \node[clsAttrs] (#1_attrs) at (#1_name.south) {\strut #4\strut};
+  \node[clsMeths] (#1_meths) at (#1_attrs.south) {\strut #5\strut};
+  \draw[line width=1.1pt] (#1_attrs.north west) -- (#1_meths.south west) -- (#1_meths.south east) -- (#1_attrs.north east);
+  \draw[dashed, line width=0.9pt] (#1_attrs.south west) -- (#1_attrs.south east);
 }

@@ -44,6 +44,30 @@
     aspect=2.0, inner sep=1.5pt
   },
   merge/.style={coordinate},
+  % Class diagrams: three boxes glued together (name, properties, methods). \ClassBox draws the outline.
+  clsTitle/.style={
+    rectangle, draw=black, line width=1.1pt, fill=white,
+    minimum width=4.8cm, minimum height=0.8cm,
+    inner xsep=8pt, align=center, font=\small\bfseries
+  },
+  clsAttrs/.style={
+    rectangle, draw=none, fill=white,
+    minimum width=4.8cm, text width=4.2cm,
+    outer sep=0pt, inner xsep=8pt, inner ysep=6pt,
+    align=left, anchor=north, font=\small
+  },
+  clsMeths/.style={
+    rectangle, draw=none, fill=white,
+    minimum width=4.8cm, text width=4.2cm,
+    outer sep=0pt, inner xsep=8pt, inner ysep=6pt,
+    align=left, anchor=north, font=\small
+  },
+  % Width of every class in a diagram: \begin{tikzpicture}[aepp, clsWidth=6.2cm]
+  clsWidth/.style={
+    clsTitle/.append style={minimum width=#1},
+    clsAttrs/.append style={minimum width=#1, text width=#1-0.6cm},
+    clsMeths/.append style={minimum width=#1, text width=#1-0.6cm}
+  },
   % Class diagram inheritance: large white triangle, from the subclasses to the parent class
   inheritArr/.style={
     -{Triangle[open, fill=white, length=12pt, width=12pt]},
@@ -70,4 +94,16 @@
 % Left-side concentric ΨΕΥΔΗΣ lane (goes left to lane_x, drops below loop to bottom_y, back to x=0)
 \newcommand{\WrapFalseLeft}[5]{
   \draw[arr] (#1) -- (#3, 0 |- #1) node[lblH] {#5} -- (#3, #4) -| (#2);
+}
+
+% --- Class diagram ---
+% \strut keeps every line equally tall. The dashed line sits exactly between properties and methods, however many there are.
+% Nodes: name_name, name_attrs, name_meths. For an empty part write \strut.
+% Usage: \ClassBox{name}{x, y}{title}{properties}{methods}
+\newcommand{\ClassBox}[5]{
+  \node[clsTitle] (#1_name)  at (#2) {#3};
+  \node[clsAttrs] (#1_attrs) at (#1_name.south) {\strut #4\strut};
+  \node[clsMeths] (#1_meths) at (#1_attrs.south) {\strut #5\strut};
+  \draw[line width=1.1pt] (#1_attrs.north west) -- (#1_meths.south west) -- (#1_meths.south east) -- (#1_attrs.north east);
+  \draw[dashed, line width=0.9pt] (#1_attrs.south west) -- (#1_attrs.south east);
 }
