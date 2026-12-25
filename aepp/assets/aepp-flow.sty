@@ -38,8 +38,15 @@
   % Doubly linked list: node with three cells (one = prev, two = text, three = next)
   dnode/.style={
     rectangle split, rectangle split horizontal, rectangle split parts=3,
-    draw=black, line width=1.1pt, fill=white, minimum height=0.75cm
+    draw=black, line width=1pt, fill=white, minimum height=1.0cm,
+    inner xsep=2pt, inner ysep=6pt
   },
+  % Head and tail boxes (ΚΕΦΑΛΗ, ΟΥΡΑ) and their arrows, which have no dot
+  ptrbox/.style={
+    rectangle, draw=black, line width=1pt, fill=white,
+    minimum width=1.9cm, minimum height=0.9cm
+  },
+  simpleArr/.style={->, >=Latex, line width=0.9pt, draw=black},
   ptrArr/.style={
     {Circle[length=4pt,width=4pt]}-{Latex[length=5pt,width=4pt]},
     line width=0.9pt, draw=black
@@ -75,9 +82,10 @@
 }
 
 % --- Doubly linked list ---
+% The star in \hspace* matters: \nodepart drops a plain space before it and the text moves to the right.
 % Usage: \ListNode{name}{x, y}{text}
 \newcommand{\ListNode}[3]{
-  \node[dnode] (#1) at (#2) {\nodepart{one}\hspace{0.18cm}\nodepart{two}#3\nodepart{three}\hspace{0.18cm}};
+  \node[dnode] (#1) at (#2) {\nodepart{one}\hspace{0.18cm}\nodepart{two}\hspace{0.25cm}#3\hspace*{0.25cm}\nodepart{three}\hspace{0.18cm}};
 }
 
 % Both pointers between two consecutive nodes: next (#1 -> #2) and prev (#2 -> #1).
@@ -85,19 +93,33 @@
 % so the two pointers never cross. Nodes at the same height get two straight arrows.
 % Usage: \ListLink{left_node}{right_node}
 \newcommand{\ListLink}[2]{
-  \draw[ptrArr] let \p1=($(#1.three south)!0.68!(#1.three north)$), \p2=(#1.east), \p3=(#2.west),
+  \draw[ptrArr] let \p1=($(#1.three south)!0.70!(#1.three north)$), \p2=(#1.east), \p3=(#2.west),
     \n1={(\x2+\x3)/2 + (\y3<\y2 ? 0.3cm : -0.3cm)},
     \n2={abs(\y3-\y2)<2pt ? \y1 : \y3+0.2cm}
     in (\p1) -- (\n1, \y1) -- (\n1, \n2) -- (\x3, \n2);
-  \draw[ptrArr] let \p1=($(#2.one south)!0.32!(#2.one north)$), \p2=(#1.east), \p3=(#2.west),
+  \draw[ptrArr] let \p1=($(#2.one south)!0.30!(#2.one north)$), \p2=(#1.east), \p3=(#2.west),
     \n1={(\x2+\x3)/2 + (\y3<\y2 ? -0.3cm : 0.3cm)},
     \n2={abs(\y3-\y2)<2pt ? \y1 : \y2-0.15cm}
     in (\p1) -- (\n1, \y1) -- (\n1, \n2) -- (\x2, \n2);
 }
 
-% NULL pointers: prev of the first node and next of the last node, a plain dot inside the cell.
+% NULL pointers: a plain dot, low in the prev cell of the first node and high in the next cell of the last node.
 % Usage: \ListEnds{first_node}{last_node}
 \newcommand{\ListEnds}[2]{
-  \node[nullDot] at ($(#1.one south)!0.5!(#1.one north)$) {};
-  \node[nullDot] at ($(#2.three south)!0.5!(#2.three north)$) {};
+  \node[nullDot] at ($(#1.one south)!0.30!(#1.one north)$) {};
+  \node[nullDot] at ($(#2.three south)!0.70!(#2.three north)$) {};
+}
+
+% Head box: its arrow enters the first node from the left, 0.2cm above the middle.
+% Usage: \ListHead{name}{x, y}{text}{first_node}
+\newcommand{\ListHead}[4]{
+  \node[ptrbox] (#1) at (#2) {#3};
+  \draw[simpleArr] (#1.east) -- ++(0.6, 0) |- ($(#4.west)+(0, 0.20)$);
+}
+
+% Tail box: its arrow enters the last node from the right, 0.2cm below the middle.
+% Usage: \ListTail{name}{x, y}{text}{last_node}
+\newcommand{\ListTail}[4]{
+  \node[ptrbox] (#1) at (#2) {#3};
+  \draw[simpleArr] (#1.west) -- ++(-0.6, 0) |- ($(#4.east)+(0, -0.20)$);
 }
