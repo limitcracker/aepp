@@ -111,114 +111,58 @@ language: el
 Να μεταφέρετε στο τετράδιό σας το παρακάτω διάγραμμα ιεραρχίας κλάσεων συμπληρώνοντας τις ιδιότητες και μεθόδους που χαρακτηρίζουν κάθε κλάση έτσι ώστε να αποτυπώνεται η σχέση κληρονομικότητας.
 
 ```tikz
-\begin{tikzpicture}[
-  aepp,
-  clsTitle/.style={
-    rectangle, draw=black, line width=1.1pt, fill=white,
-    minimum width=4.6cm, minimum height=0.8cm,
-    inner xsep=8pt, align=center, font=\small\bfseries
-  },
-  clsBody/.style={
-    rectangle, draw=black, line width=1.1pt, fill=white,
-    minimum width=4.6cm, text width=4.0cm, minimum height=2.2cm,
-    inner xsep=8pt, inner ysep=8pt,
-    align=left, anchor=north, font=\small
-  }
-]
-  % --- Όχημα (όπως δίνεται) ---
-  \node[clsTitle] (sup_name) at (0, 4.05) {Όχημα};
-  \node[clsBody] (sup_prop) at (sup_name.south) {%
-    κατασκευαστής:\\[0.9cm]
-  };
-  \draw[line width=0.9pt]
-    ([yshift=0.75cm]sup_prop.south west) -- ([yshift=0.75cm]sup_prop.south east);
-
-  % --- Υποκλάσεις (κενές, προς συμπλήρωση) ---
-  \node[clsTitle] (bike_name) at (-5.4, -0.6) {Ηλεκτρικό\\ποδήλατο};
-  \node[clsBody] (bike_prop) at (bike_name.south) {};
-  \draw[line width=0.9pt]
-    ([yshift=0.75cm]bike_prop.south west) -- ([yshift=0.75cm]bike_prop.south east);
-
-  \node[clsTitle] (moto_name) at (0, -0.6) {Μοτοσυκλέτα};
-  \node[clsBody] (moto_prop) at (moto_name.south) {};
-  \draw[line width=0.9pt]
-    ([yshift=0.75cm]moto_prop.south west) -- ([yshift=0.75cm]moto_prop.south east);
-
-  \node[clsTitle] (car_name) at (5.4, -0.6) {Αυτοκίνητο};
-  \node[clsBody] (car_prop) at (car_name.south) {};
-  \draw[line width=0.9pt]
-    ([yshift=0.75cm]car_prop.south west) -- ([yshift=0.75cm]car_prop.south east);
+\begin{tikzpicture}[aepp]
+  % --- Όχημα ---
+  \ClassBox{sup}{0, 3.6}{Όχημα}
+    {κατασκευαστής:}
+    {\strut}
+  % --- Ηλεκτρικό ποδήλατο ---
+  \ClassBox{bike}{-5.4, -0.6}{Ηλεκτρικό ποδήλατο}
+    {\strut\\ \strut}
+    {\strut\\ \strut}
+  % --- Μοτοσυκλέτα ---
+  \ClassBox{moto}{0, -0.6}{Μοτοσυκλέτα}
+    {\strut\\ \strut}
+    {\strut\\ \strut}
+  % --- Αυτοκίνητο ---
+  \ClassBox{car}{5.4, -0.6}{Αυτοκίνητο}
+    {\strut\\ \strut}
+    {\strut\\ \strut}
 
   % --- Σχέση κληρονομικότητας ---
   \coordinate (join) at (0, 0.45);
   \draw[line] (bike_name.north) -- (-5.4, 0.45) -- (5.4, 0.45) -- (car_name.north);
   \draw[line] (moto_name.north) -- (join);
-  \draw[inheritArr] (join) -- (sup_prop.south);
+  \draw[inheritArr] (join) -- (sup_meths.south);
 \end{tikzpicture}
 ```
 
 **Λύση (ενδεικτική)**
 
 ```tikz
-\begin{tikzpicture}[
-  aepp,
-  clsTitle/.style={
-    rectangle, draw=black, line width=1.1pt, fill=white,
-    minimum width=5.2cm, minimum height=0.8cm,
-    inner xsep=8pt, align=center, font=\small\bfseries
-  },
-  clsBody/.style={
-    rectangle, draw=black, line width=1.1pt, fill=white,
-    minimum width=5.2cm, text width=4.6cm, minimum height=2.6cm,
-    inner xsep=8pt, inner ysep=8pt,
-    align=left, anchor=north, font=\small
-  }
-]
+\begin{tikzpicture}[aepp, clsWidth=5.2cm]
   % --- Όχημα ---
-  \node[clsTitle] (sup_name) at (0, 4.45) {Όχημα};
-  \node[clsBody] (sup_prop) at (sup_name.south) {%
-    κατασκευαστής:\\
-    κωδικός ενοικίασης:\\[0.55cm]
-    Φρενάρει( )
-  };
-  \draw[line width=0.9pt]
-    ([yshift=1.0cm]sup_prop.south west) -- ([yshift=1.0cm]sup_prop.south east);
-
+  \ClassBox{sup}{0, 4.0}{Όχημα}
+    {κατασκευαστής:\\ κωδικός ενοικίασης:}
+    {Φρενάρει()}
   % --- Ηλεκτρικό ποδήλατο ---
-  \node[clsTitle] (bike_name) at (-6.0, -0.6) {Ηλεκτρικό ποδήλατο};
-  \node[clsBody] (bike_prop) at (bike_name.south) {%
-    \strut\\[0.55cm]
-    Φρενάρει( )\\
-    Φορτίζεται( )
-  };
-  \draw[line width=0.9pt]
-    ([yshift=1.35cm]bike_prop.south west) -- ([yshift=1.35cm]bike_prop.south east);
-
+  \ClassBox{bike}{-6.0, -0.6}{Ηλεκτρικό ποδήλατο}
+    {\strut}
+    {Φρενάρει()\\ Φορτίζεται()}
   % --- Μοτοσυκλέτα ---
-  \node[clsTitle] (moto_name) at (0, -0.6) {Μοτοσυκλέτα};
-  \node[clsBody] (moto_prop) at (moto_name.south) {%
-    αριθμός κυκλοφορίας:\\[0.55cm]
-    Φρενάρει( )\\
-    ΕφοδιάζεταιΜεΚαύσιμα( )
-  };
-  \draw[line width=0.9pt]
-    ([yshift=1.35cm]moto_prop.south west) -- ([yshift=1.35cm]moto_prop.south east);
-
+  \ClassBox{moto}{0, -0.6}{Μοτοσυκλέτα}
+    {αριθμός κυκλοφορίας:}
+    {Φρενάρει()\\ ΕφοδιάζεταιΜεΚαύσιμα()}
   % --- Αυτοκίνητο ---
-  \node[clsTitle] (car_name) at (6.0, -0.6) {Αυτοκίνητο};
-  \node[clsBody] (car_prop) at (car_name.south) {%
-    αριθμός κυκλοφορίας:\\[0.55cm]
-    Φρενάρει( )\\
-    ΕφοδιάζεταιΜεΚαύσιμα( )
-  };
-  \draw[line width=0.9pt]
-    ([yshift=1.35cm]car_prop.south west) -- ([yshift=1.35cm]car_prop.south east);
+  \ClassBox{car}{6.0, -0.6}{Αυτοκίνητο}
+    {αριθμός κυκλοφορίας:}
+    {Φρενάρει()\\ ΕφοδιάζεταιΜεΚαύσιμα()}
 
   % --- Σχέση κληρονομικότητας ---
   \coordinate (join) at (0, 0.45);
   \draw[line] (bike_name.north) -- (-6.0, 0.45) -- (6.0, 0.45) -- (car_name.north);
   \draw[line] (moto_name.north) -- (join);
-  \draw[inheritArr] (join) -- (sup_prop.south);
+  \draw[inheritArr] (join) -- (sup_meths.south);
 \end{tikzpicture}
 ```
 

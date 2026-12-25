@@ -71,51 +71,24 @@ language: el
 Το διάγραμμα ιεραρχίας κλάσεων, με τους Γεωργό και Κτηνοτρόφο να κληρονομούν από τον Επαγγελματία:
 
 ```tikz
-\begin{tikzpicture}[
-  aepp,
-  clsTitle/.style={
-    rectangle, draw=black, line width=1.1pt, fill=white,
-    minimum width=6.2cm, minimum height=0.8cm,
-    inner xsep=8pt, align=center, font=\small\bfseries
-  },
-  clsBody/.style={
-    rectangle, draw=black, line width=1.1pt, fill=white,
-    minimum width=6.2cm, text width=5.6cm, minimum height=1.8cm,
-    inner xsep=8pt, inner ysep=8pt,
-    align=left, anchor=north, font=\small
-  }
-]
+\begin{tikzpicture}[aepp, clsWidth=6.2cm]
   % --- Επαγγελματίας ---
-  \node[clsTitle] (sup_name) at (0, 3.4) {Επαγγελματίας};
-  \node[clsBody] (sup_prop) at (sup_name.south) {%
-    ΑΦΜ:\\[0.55cm]
-    ΥποβάλλειΦορολογικήΔήλωση( )
-  };
-  \draw[line width=0.9pt]
-    ([yshift=0.9cm]sup_prop.south west) -- ([yshift=0.9cm]sup_prop.south east);
-
+  \ClassBox{sup}{0, 3.2}{Επαγγελματίας}
+    {ΑΦΜ:}
+    {ΥποβάλλειΦορολογικήΔήλωση()}
   % --- Γεωργός ---
-  \node[clsTitle] (geo_name) at (-4.0, -0.6) {Γεωργός};
-  \node[clsBody] (geo_prop) at (geo_name.south) {%
-    Έκταση:\\[0.55cm]
-    Καλλιεργεί( )
-  };
-  \draw[line width=0.9pt]
-    ([yshift=0.9cm]geo_prop.south west) -- ([yshift=0.9cm]geo_prop.south east);
-
+  \ClassBox{geo}{-4.0, -0.6}{Γεωργός}
+    {Έκταση:}
+    {Καλλιεργεί()}
   % --- Κτηνοτρόφος ---
-  \node[clsTitle] (kti_name) at (4.0, -0.6) {Κτηνοτρόφος};
-  \node[clsBody] (kti_prop) at (kti_name.south) {%
-    ΑριθμόςΖώων:\\[0.55cm]
-    Εκτρέφει( )
-  };
-  \draw[line width=0.9pt]
-    ([yshift=0.9cm]kti_prop.south west) -- ([yshift=0.9cm]kti_prop.south east);
+  \ClassBox{kti}{4.0, -0.6}{Κτηνοτρόφος}
+    {ΑριθμόςΖώων:}
+    {Εκτρέφει()}
 
   % --- Σχέση κληρονομικότητας ---
   \coordinate (join) at (0, 0.2);
   \draw[line] (geo_name.north) -- (-4.0, 0.2) -- (4.0, 0.2) -- (kti_name.north);
-  \draw[inheritArr] (join) -- (sup_prop.south);
+  \draw[inheritArr] (join) -- (sup_meths.south);
 \end{tikzpicture}
 ```
 
