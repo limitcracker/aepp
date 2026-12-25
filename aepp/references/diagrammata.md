@@ -91,16 +91,16 @@ node scripts/tikz-check.cjs diagramma.tex
 ```latex
 \begin{tikzpicture}[aepp, cond/.append style={aspect=1.9, inner sep=5pt, minimum width=2.8cm, minimum height=1.5cm}]
   % --- Main spine (x = 0) ---
-  \node (start) [term] at (0, 11.2) {Αρχή};
-  \node (init)  [proc] at (0, 9.6)  {$s \leftarrow 0$};
-  \node (read1) [io]   at (0, 8.0)  {Διάβασε $x$};
+  \node (start) [term] at (0, 11.4) {Αρχή};
+  \node (init)  [proc] at (0, 9.8)  {$s \leftarrow 0$};
+  \node (read1) [io]   at (0, 8.2)  {Διάβασε $x$};
   \node (cond1) [cond] at (0, 6.2)  {$x > 0$};
 
   % --- Right loop column shifted to x = 3.8 for label clearance ---
   \coordinate (merge)  at (3.8, 5.0);
   \node (add)   [proc] at (3.8, 3.8)  {$s \leftarrow s + x$};
   \node (read2) [io]   at (3.8, 2.2)  {Διάβασε $x$};
-  \node (cond2) [cond] at (3.8, 0.3)  {$x \leq 0$};
+  \node (cond2) [cond] at (3.8, 0.2)  {$x \leq 0$};
 
   % --- Convergence point (ΤΕΛΟΣ_ΑΝ) & END ---
   \coordinate (join_l) at (0, -1.2);
@@ -119,7 +119,7 @@ node scripts/tikz-check.cjs diagramma.tex
   \draw[arr] (read2.south) -- (cond2.north);
 
   % Returning loop arrow touches the continuous line at (merge) cleanly
-  \draw[arr] (cond2.east) -- (6.8, 0.3) node[lblH] {ΨΕΥΔΗΣ} -- (6.8, 5.0) -- (merge);
+  \draw[arr] (cond2.east) -- (6.8, 0.2) node[lblH] {ΨΕΥΔΗΣ} -- (6.8, 5.0) -- (merge);
 
   % Exit branches converging cleanly
   \draw[arr] (cond2.south) -- (join_r) node[pos=0.35, right=2pt, font=\footnotesize\bfseries] {ΑΛΗΘΗΣ} -- (join_l);
@@ -283,14 +283,14 @@ node scripts/tikz-check.cjs diagramma.tex
 
 ## Διπλά συνδεδεμένες λίστες
 
-Κάθε κόμβος έχει τρία κελιά: `one` (prev), `two` (κείμενο), `three` (next). Το `assets/aepp-flow.sty` έχει έτοιμα τα στιλ `dnode`, `ptrArr`, `nullDot` και τρεις εντολές που τηρούν μόνες τους τους κανόνες. **Χρησιμοποίησέ τες αντί να υπολογίζεις λωρίδες με το χέρι.**
+Κάθε κόμβος έχει τρία κελιά: `one` (prev), `two` (κείμενο), `three` (next). Το `assets/aepp-flow.sty` έχει έτοιμα τα στιλ `dnode`, `ptrArr`, `nullDot`, `ptrbox`, `simpleArr` και πέντε εντολές που τηρούν μόνες τους τους κανόνες. **Χρησιμοποίησέ τες αντί να υπολογίζεις λωρίδες με το χέρι.**
 
 ```latex
 \begin{tikzpicture}[aepp]
   \ListNode{n1}{0, 0}{ΝΙΚΟΣ}
-  \ListNode{n2}{4.2, -1.8}{ΤΑΚΗΣ}
-  \ListNode{n3}{8.4, -1.8}{ΜΑΡΙΑ}
-  \ListNode{n4}{12.6, 0}{ΒΑΣΩ}
+  \ListNode{n2}{4.4, -1.8}{ΤΑΚΗΣ}
+  \ListNode{n3}{8.8, -1.8}{ΜΑΡΙΑ}
+  \ListNode{n4}{13.2, 0}{ΒΑΣΩ}
   % next και prev ανάμεσα σε δύο διαδοχικούς κόμβους, πρώτα ο αριστερός
   \ListLink{n1}{n2}
   \ListLink{n2}{n3}
@@ -300,12 +300,32 @@ node scripts/tikz-check.cjs diagramma.tex
 \end{tikzpicture}
 ```
 
+Λίστα σε μία ευθεία, με ΚΕΦΑΛΗ και ΟΥΡΑ:
+
+```latex
+\begin{tikzpicture}[aepp]
+  \ListNode{timos}{3.6, 0}{ΤΙΜΟΣ}
+  \ListNode{lina}{7.2, 0}{ΛΙΝΑ}
+  \ListNode{faih}{10.8, 0}{ΦΑΙΗ}
+  \ListNode{vaso}{14.4, 0}{ΒΑΣΩ}
+  \ListLink{timos}{lina}
+  \ListLink{lina}{faih}
+  \ListLink{faih}{vaso}
+  \ListEnds{timos}{vaso}
+  % κουτί, θέση, κείμενο, κόμβος στον οποίο δείχνει
+  \ListHead{head}{0, 1.6}{ΚΕΦΑΛΗ\\63}{timos}
+  \ListTail{tail}{18.0, -1.6}{ΟΥΡΑ\\55}{vaso}
+\end{tikzpicture}
+```
+
 Κανόνες:
 
 - **Κόμβος (`dnode`)**: `rectangle split horizontal` με τρία μέρη. Τα ακριανά κελιά μένουν στενά (`\hspace{0.18cm}`), το κείμενο μπαίνει μόνο στο μεσαίο.
 - **Δείκτης (`ptrArr`)**: ξεκινά με μαύρη τελεία μέσα από το στενό κελί και τελειώνει με αιχμή στην πλευρά του γειτονικού κόμβου.
-- **NULL (`nullDot`)**: στο αριστερό κελί του πρώτου και στο δεξί του τελευταίου κόμβου μπαίνει μόνο γεμάτος κύκλος, χωρίς βέλος.
-- **Διαφορετικά ύψη**: το `next` ξεκινά από το πάνω μέρος του δεξιού κελιού (0.68, μετρώντας από κάτω) και καταλήγει 0,2 cm πάνω από τη μέση του επόμενου. Το `prev` ξεκινά από το κάτω μέρος του αριστερού κελιού (0.32) και καταλήγει 0,15 cm κάτω από τη μέση του προηγούμενου.
+- **Τι σημαίνει η τελεία**: ενωμένη με βέλος δείχνει από ποιον κόμβο ξεκινά ο δείκτης. Μόνη της σημαίνει NULL, δηλαδή δεν υπάρχει προηγούμενος ή επόμενος. Μην τη γράφεις ποτέ ως κείμενο (`·`) μέσα στα κελιά, και μη βάζεις σκέτο βέλος (`arr`) ανάμεσα σε κόμβους.
+- **Πάνω ή κάτω**: η τελεία του `next` μπαίνει στο πάνω μέρος του δεξιού κελιού (0.70, μετρώντας από κάτω) και του `prev` στο κάτω μέρος του αριστερού (0.30), ώστε να φαίνεται η ροή. Το ίδιο ισχύει και για το NULL (`nullDot`): κάτω στο `prev` του πρώτου, πάνω στο `next` του τελευταίου.
+- **ΚΕΦΑΛΗ και ΟΥΡΑ (`ptrbox`)**: τα βέλη τους (`simpleArr`) δεν έχουν τελεία. Η ΚΕΦΑΛΗ μπαίνει στην αριστερή πλευρά του πρώτου κόμβου, 0,2 cm πάνω από τη μέση, και η ΟΥΡΑ στη δεξιά πλευρά του τελευταίου, 0,2 cm κάτω.
+- **Διαφορετικά ύψη**: το `next` καταλήγει 0,2 cm πάνω από τη μέση του επόμενου. Το `prev` καταλήγει 0,15 cm κάτω από τη μέση του προηγούμενου.
 - **Χωριστές κατακόρυφες λωρίδες**, 0,3 cm δεξιά και αριστερά από τη μέση του κενού (`x_mid`):
 
 | Ο επόμενος κόμβος είναι | `next` | `prev` |
@@ -314,9 +334,9 @@ node scripts/tikz-check.cjs diagramma.tex
 | ψηλότερα | `x_mid - 0.3` | `x_mid + 0.3` |
 | στο ίδιο ύψος | ευθεία, πάνω | ευθεία, κάτω |
 
-- Άφησε τουλάχιστον 1,7 cm κενό ανάμεσα στις πλευρές δύο κόμβων. Οι κόμβοι είναι στο ίδιο ύψος ή διαφέρουν 0,8 cm και πάνω.
+- Άφησε τουλάχιστον 1 cm κενό ανάμεσα στις πλευρές δύο κόμβων στο ίδιο ύψος και 1,7 cm όταν έχουν διαφορετικό. Οι κόμβοι είναι στο ίδιο ύψος ή διαφέρουν 0,8 cm και πάνω.
 
-Αν χρειαστεί δείκτης με το χέρι (π.χ. σε εισαγωγή ή διαγραφή κόμβου) ανάμεσα σε κόμβους με **διαφορετικό ύψος**, γράψε την αρχή ως `($(n1.three south)!0.68!(n1.three north)$)` για το `next` και `($(n2.one south)!0.32!(n2.one north)$)` για το `prev`, και το τέλος ως `([yshift=0.2cm]n2.west)` ή `([yshift=-0.15cm]n1.east)`. Ανάμεσά τους γράψε `-| (x, y) |-`, με x τη λωρίδα και y οποιοδήποτε ύψος ανάμεσα στα δύο άκρα. Στο **ίδιο ύψος** ο δείκτης είναι μία ευθεία στο ύψος που ξεκινά: `\draw[ptrArr] ($(n1.three south)!0.68!(n1.three north)$) coordinate (s) -- (s -| n2.west);`. Το `scripts/tikz-check.cjs` ελέγχει κελιά, ύψη, κενά και διασταυρώσεις.
+Αν χρειαστεί δείκτης με το χέρι (π.χ. σε εισαγωγή ή διαγραφή κόμβου) ανάμεσα σε κόμβους με **διαφορετικό ύψος**, γράψε την αρχή ως `($(n1.three south)!0.70!(n1.three north)$)` για το `next` και `($(n2.one south)!0.30!(n2.one north)$)` για το `prev`, και το τέλος ως `([yshift=0.2cm]n2.west)` ή `([yshift=-0.15cm]n1.east)`. Ανάμεσά τους γράψε `-| (x, y) |-`, με x τη λωρίδα και y οποιοδήποτε ύψος ανάμεσα στα δύο άκρα. Στο **ίδιο ύψος** ο δείκτης είναι μία ευθεία στο ύψος που ξεκινά: `\draw[ptrArr] ($(n1.three south)!0.70!(n1.three north)$) coordinate (s) -- (s -| n2.west);`. Το `scripts/tikz-check.cjs` ελέγχει κελιά, ύψη, κενά και διασταυρώσεις.
 
 ## Διαγράμματα κλάσεων
 

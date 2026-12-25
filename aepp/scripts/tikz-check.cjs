@@ -56,9 +56,11 @@ const plain = (s) => s.replace(/\\(?:mathrm|text|textbf|mathbf)\s*\{([^}]*)\}/g,
 const rows = (s) => s.split(/\\\\(?:\[[^\]]*\])?/).map(plain);
 
 const DOTS = 0.18; // πλάτος του κειμένου στα ακριανά κελιά ενός κόμβου λίστας
+const HS = /\\hspace\*?\s*\{([^{}]*)\}/g;
 const cell = (t) => t.split(/\\nodepart\s*\{two\}/).pop().split(/\\nodepart/)[0]; // το μεσαίο κελί
+const cellText = (t) => plain(cell(t).replace(HS, "")), hs = (t) => [...t.matchAll(HS)].reduce((a, m) => a + (cm(m[1]) || 0), 0);
 function sized(kind, opts, text) {
-  if (kind === "dnode") { const side = DOTS + 0.212, mid = tw(plain(cell(text))) + 0.212; return { w: 2 * side + mid, h: Math.max(0.49, cm(get(opts, "minimum height")) || 0), side }; }
+  if (kind === "dnode") { const p = 2 * (cm(get(opts, "inner xsep")) || 0.106), side = DOTS + p, mid = tw(cellText(text)) + hs(cell(text)) + p; return { w: 2 * side + mid, h: Math.max(0.49, cm(get(opts, "minimum height")) || 0), side }; }
   const r = rows(text), sep = cm(get(opts, "inner sep")) || 0.106, sx = cm(get(opts, "inner xsep")) || sep, sy = cm(get(opts, "inner ysep")) || sep;
   if (r.length > 1 && !r[r.length - 1]) r.pop(); // το κενό μετά το τελευταίο \\\\
   const extra = [...text.matchAll(/\\\\\[([^\]]*)\]/g)].reduce((a, m) => a + (cm(m[1]) || 0), 0), wide = cm(get(opts, "text width"));
@@ -79,7 +81,7 @@ function sized(kind, opts, text) {
 /* ---------- Έλεγχος ενός tikzpicture ---------- */
 function check(src, base) {
   const bad = new Set(), skipped = new Set();
-  const st = { ...base }, nodes = {}, shapes = [], labels = [], arrows = [], lines = [], seps = [];
+  const st = { ...base }, nodes = {}, shapes = [], labels = [], arrows = [], lines = [], seps = [], dots = [];
   let i = src.match(/^\s*/)[0].length, pic = "";
   if (src[i] === "[") { const e = close(src, i); pic = src.slice(i + 1, e - 1); readStyles(pic, st); i = e; }
 
@@ -101,6 +103,7 @@ function check(src, base) {
     if ((m = t.match(/^(-?[\d.]+(?:cm)?)\s*,\s*(-?[\d.]+(?:cm)?)$/))) return { x: cm(m[1]), y: cm(m[2]) };
     // Σημείο πάνω σε ευθεία: $(α)!0.68!(β)$
     if ((m = t.match(/^\$\s*\(([^()]*)\)\s*!\s*(-?[\d.]+)\s*!\s*\(([^()]*)\)\s*\$$/))) { const a = point(m[1]), b = point(m[3]); return a && b && { ...a, x: a.x + (b.x - a.x) * m[2], y: a.y + (b.y - a.y) * m[2] }; }
+    if ((m = t.match(/^\$\s*\(([^()]*)\)\s*\+\s*\(\s*([^(),]*),([^(),]*)\)\s*\$$/))) { const a = point(m[1]), x = cm(m[2]), y = cm(m[3]); return a && !isNaN(x + y) ? { x: a.x + x, y: a.y + y } : null; }
     // Κελί κόμβου λίστας: a.one north, a.three south κ.λπ.
     if ((m = t.match(/^(.+)\.(one|two|three)(?: (north|south))?$/))) {
       const n = nodes[m[1].trim()]; if (!n || n.k !== "dnode") return null;
@@ -108,7 +111,7 @@ function check(src, base) {
     }
     const [, name, side] = t.match(/^(.*?)(?:\.((?:north|south)(?: (?:east|west))?|east|west|center))?$/), n = nodes[name.trim()];
     if (!n) return null;
-    if (!n.w) return { x: n.x, y: n.y };
+    if (!n.w) return n.part ? { x: n.x, y: n.y, n: n.n, part: n.part, side: "" } : { x: n.x, y: n.y };
     if (side === "center") return { x: n.x, y: n.y, n, side };
     if (/ /.test(side || "")) return n.k === "io" || n.k === "cond" ? null : { x: n.x + (/east/.test(side) ? n.w : -n.w) / 2, y: n.y + (/north/.test(side) ? n.h : -n.h) / 2, n, side };
     if (!DIR[side]) return { x: n.x, y: n.y, n, auto: true };
@@ -141,12 +144,14 @@ function check(src, base) {
     }
     const f = flat(o, st), k = ["term", "proc", "io", "cond", "dnode"].find((x) => o.includes(x)) || (f.includes("circle") ? "circle" : f.includes("diamond") ? "cond" : f.includes("trapezium") ? "io" : f.includes("ellipse") ? "term" : f.some((x) => /^(rectangle|draw)\b/.test(x)) ? "proc" : null);
     // Τελεία NULL: nullDot, ή γεμάτος κύκλος χωρίς όνομα μέσα σε κόμβο λίστας. Κάθε άλλος κύκλος είναι κορυφή.
-    if (o.includes("nullDot") || (!name && at && f.includes("circle") && f.includes("fill=black") && shapes.some((n) => n.k === "dnode" && Math.abs(at.x - n.x) < n.w / 2 && Math.abs(at.y - n.y) < n.h / 2))) return;
+    const dot = f.includes("circle") && f.includes("fill=black") || o.includes("nullDot"), home = dot && at && shapes.find((n) => n.k === "dnode" && Math.abs(at.x - n.x) < n.w / 2 && Math.abs(at.y - n.y) < n.h / 2);
+    if (home) { if (name) nodes[name] = { x: at.x, y: at.y }; dots.push({ n: home, part: Math.abs(at.x - home.x) < home.w / 2 - home.side ? "two" : at.x < home.x ? "one" : "three", y: at.y }); return; }
+    if (o.includes("nullDot")) return;
     if (k === "dnode") text = text || "";
     const sz = f.includes("coordinate") ? { w: 0, h: 0 } : sized(k, f, text || ""), pos = at || relative(o, sz) || (o.some((x) => /\bof\b/.test(x)) ? null : { x: 0, y: 0 });
     if (!pos) throw new Error("θέση");
     if (f.includes("coordinate")) { if (name) nodes[name] = { x: pos.x, y: pos.y }; return; }
-    const n = { ...sz, k, x: pos.x, y: pos.y, t: (k === "dnode" ? plain(cell(text)) : rows(text || "").join(" ").trim()) || name, rows: rows(text || ""), left: f.includes("align=left"), wide: cm(get(f, "text width")) || 0, thin: /^(?!.*bf)/.test(get(f, "font") || "bf") ? 0.9 : 1 };
+    const n = { ...sz, k, x: pos.x, y: pos.y, t: (k === "dnode" ? cellText(text) : rows(text || "").join(" ").trim()) || name, rows: rows(text || ""), typed: k === "dnode" && /[·•∙]|\\cdot|\\bullet/.test(text.replace(cell(text), "")), left: f.includes("align=left"), wide: cm(get(f, "text width")) || 0, thin: /^(?!.*bf)/.test(get(f, "font") || "bf") ? 0.9 : 1 };
     const an = k ? get(f, "anchor") || "" : "";
     if (/north/.test(an)) n.y -= n.h / 2; if (/south/.test(an)) n.y += n.h / 2; if (/west/.test(an)) n.x += n.w / 2; if (/east/.test(an)) n.x -= n.w / 2;
     if (name) nodes[name] = n;
@@ -158,7 +163,7 @@ function check(src, base) {
     if (k === "io" && /\\\\/.test(text)) bad.add(`το κείμενο «${n.t}» σπάει σε γραμμές. Στο παραλληλόγραμμο μένει σε μία`);
   }
   function draw(s) { // το κομμάτι μετά το \draw
-    let p = 0, o = [], pts = [], op = null, wait = [];
+    let p = 0, o = [], pts = [], op = null, wait = [], rel = false;
     const label = (l, a, b) => {
       const f = flat(l.o, st); let q = cm(get(f, "pos")); const near = f.lastIndexOf("midway"), at = f.findIndex((x) => x.startsWith("pos"));
       if (isNaN(q) || near > at) q = 0.5;
@@ -175,9 +180,10 @@ function check(src, base) {
       else if (c === "[") { const e = close(s, p); o.push(...options(s.slice(p + 1, e - 1))); p = e; }
       else if (s.startsWith("--", p)) { flush(); op = "--"; p += 2; }
       else if (s.startsWith("|-", p) || s.startsWith("-|", p)) { flush(); op = s.slice(p, p + 2); p += 2; }
+      else if (/^\+\+\s*\(/.test(s.slice(p))) { rel = true; p = s.indexOf("(", p); }
       else if (c === "(") {
-        const e = close(s, p), q = point(s.slice(p + 1, e - 1)); if (!q) throw new Error("σημείο"); p = e;
-        const a = pts[pts.length - 1];
+        const a = pts[pts.length - 1], e = close(s, p); let q = point(s.slice(p + 1, e - 1)); if (!q || (rel && (!a || a.auto))) throw new Error("σημείο"); p = e;
+        if (rel) { q = { x: a.x + q.x, y: a.y + q.y }; rel = false; }
         if (a && op === "|-") pts.push({ x: a.x, y: q.y }); if (a && op === "-|") pts.push({ x: q.x, y: a.y });
         pts.push(q); if (wait.length) flush();
       } else if (/^coordinate\s*\([^()]+\)/.test(s.slice(p)) && pts.length) { // όνομα στο τελευταίο σημείο
@@ -199,7 +205,7 @@ function check(src, base) {
     pts = pts.filter((q, j) => !j || Math.hypot(q.x - pts[j - 1].x, q.y - pts[j - 1].y) > 1e-6);
     const f = flat(o, st), ptr = o.includes("ptrArr"), arrow = ptr || o.includes("arr") || f.some((x) => /^-?>|->|-\{/.test(x));
     // Μεγάλη λευκή αιχμή: ανοιχτό τρίγωνο τουλάχιστον 10pt. Κρατάμε το μήκος του, για να μετρηθεί η γραμμή που φαίνεται.
-    const tri = f.map((x) => (x.match(/-\{\s*Triangle\s*\[([^\]]*)\]/) || [])[1]).filter(Boolean).pop(), size = tri ? ["length", "width"].map((k) => cm(get(options(tri), k)) || 0) : [0, 0];
+    const tri = f.map((x) => (x.match(/-\{\s*Triangle\s*\[([^\]]*)\]/) || [])[1]).filter(Boolean).pop(), size = tri ? ["length", "width"].map((k) => (cm(get(options(tri), k)) || 0) * (+get(options(tri), "scale") || 1)) : [0, 0];
     const white = !!tri && options(tri).includes("open") && Math.min(...size) > 9.9 * PT, tip = tri ? size[0] || TIP : TIP;
     if (pts.length < 2) { if (arrow) bad.add(`ένα βέλος στο ${name(first)} δεν έχει καθόλου γραμμή. Απομάκρυνε τα σχήματα`); return; }
     if (!arrow && pts.length === 2 && Math.abs(pts[0].y - pts[1].y) < E) { // ίσως χώρισμα μέσα σε κλάση: κρίνεται όταν βρεθούν οι κλάσεις
@@ -219,9 +225,10 @@ function check(src, base) {
     if (next !== to.x > own.x) bad.add(`το ${who} ξεκινά από λάθος κελί`);
     if (next ? z.x > to.x : z.x < to.x) bad.add(`το ${who} δεν μπαίνει από την απέναντι πλευρά`);
     const l = own.x < to.x ? own : to, q = l === own ? to : own, gap = q.x - q.w / 2 - l.x - l.w / 2, dy = Math.abs(own.y - to.y), level = dy < 0.07;
-    if (gap < 1.65) bad.add(`οι κόμβοι «${l.t}» και «${q.t}» απέχουν ${nice(gap)} cm. Άφησε τουλάχιστον 1,7 cm κενό για τους δείκτες`);
+    if (gap < (level ? 0.95 : 1.65)) bad.add(`οι κόμβοι «${l.t}» και «${q.t}» απέχουν ${nice(gap)} cm. Άφησε τουλάχιστον ${level ? "1" : "1,7"} cm κενό για τους δείκτες`);
     if (!level && dy < 0.8 - 1e-6) bad.add(`οι κόμβοι «${l.t}» και «${q.t}» έχουν μικρή διαφορά ύψους. Βάλε τους στο ίδιο ύψος ή με διαφορά 0,8 cm και πάνω`);
-    const from = (a.y - own.y) / own.h + 0.5, want = next ? 0.68 : 0.32, end = z.y - to.y, off = next ? 0.2 : -0.15;
+    own[a.part] = true; // από αυτό το κελί ξεκινά δείκτης
+    const from = (a.y - own.y) / own.h + 0.5, want = next ? 0.7 : 0.3, end = z.y - to.y, off = next ? 0.2 : -0.15;
     if (Math.abs(from - want) > 0.08) bad.add(`το ${who} ξεκινά σε λάθος ύψος του κελιού (${from.toFixed(2)}). Μέτρα από το south: !${want}!`);
     if (!level && Math.abs(end - off) > 0.06) bad.add(`το ${who} πρέπει να καταλήγει ${next ? "0,2 cm πάνω" : "0,15 cm κάτω"} από τη μέση του «${to.t}»`);
     if (level && pts.some((p) => Math.abs(p.y - a.y) > 0.02)) bad.add(`το ${who} ενώνει κόμβους στο ίδιο ύψος. Σχεδίασέ το ως μία ευθεία, στο ύψος που ξεκινά`);
@@ -233,7 +240,7 @@ function check(src, base) {
     const path = (u, v, part, t, lane, end) => { const s = part === "three" ? 1 : -1, y = u.y + (t - 0.5) * u.h, w = level ? y : v.y + end, X = v.x - (s * v.w) / 2;
       const P = [{ x: u.x + (s * (u.w - u.side)) / 2, y, n: u, part }, { x: lane, y }, { x: lane, y: w }, { x: X, y: w }].filter((c, j, A) => !level || j === 0 || j === A.length - 1);
       arrows.push({ pts: P, ptr: true }); pointer(P); };
-    path(a, b, "three", 0.68, mid + d, 0.2); path(b, a, "one", 0.32, mid - d, -0.15);
+    path(a, b, "three", 0.7, mid + d, 0.2); path(b, a, "one", 0.3, mid - d, -0.15);
   }
 
   // Εντολές ως το ; έξω από αγκύλες.
@@ -244,15 +251,28 @@ function check(src, base) {
     try {
       let m;
       if ((m = cmd.match(/^\\node\b/))) node(cmd.slice(5));
-      else if ((m = cmd.match(/^\\coordinate\s*\(([^)]*)\)\s*at\s*\((.*)\)$/s))) { const q = point(m[2]); if (!q) throw new Error("θέση"); nodes[m[1].trim()] = { x: q.x, y: q.y }; }
+      else if ((m = cmd.match(/^\\coordinate\s*\(([^)]*)\)\s*at\s*\((.*)\)$/s))) { const q = point(m[2]); if (!q) throw new Error("θέση"); nodes[m[1].trim()] = q.part ? { x: q.x, y: q.y, n: q.n, part: q.part } : { x: q.x, y: q.y }; }
       else if (/^\\draw\b/.test(cmd)) draw(cmd.slice(5));
       else if ((m = cmd.match(/^\\ListLink\s*\{([^{}]*)\}\s*\{([^{}]*)\}$/))) listLink(m[1].trim(), m[2].trim());
-      else if ((m = cmd.match(/^\\ListEnds\s*\{([^{}]*)\}\s*\{([^{}]*)\}$/))) { for (const q of [m[1], m[2]]) if (!nodes[q.trim()]) throw new Error("κόμβος λίστας"); }
+      else if ((m = cmd.match(/^\\ListEnds\s*\{([^{}]*)\}\s*\{([^{}]*)\}$/))) { for (const [q, part] of [[m[1], "one"], [m[2], "three"]]) { const n = nodes[q.trim()]; if (!n || n.k !== "dnode") throw new Error("κόμβος λίστας"); dots.push({ n, part, y: n.y + (part === "three" ? 0.2 : -0.2) * n.h }); } }
       else throw new Error("εντολή");
     } catch (x) { skipped.add(cmd.replace(/\s+/g, " ").slice(0, 90)); }
   }
 
   /* Κανόνες */
+  // Τελείες στις λίστες: μόνη της είναι NULL, αλλιώς ανήκει στον δείκτη που ξεκινά από το κελί.
+  for (const d of dots) {
+    if (d.part === "two") { bad.add(`μια τελεία NULL πέφτει στο κείμενο του «${d.n.t}». Βάλε την στο ακριανό κελί`); continue; }
+    const want = d.part === "three" ? 0.7 : 0.3, who = `${d.part === "three" ? "next" : "prev"} του «${d.n.t}»`;
+    if (Math.abs((d.y - d.n.y) / d.n.h + 0.5 - want) > 0.08) bad.add(`η τελεία NULL στο ${who} μπαίνει ${d.part === "three" ? "πάνω" : "κάτω"}: μέτρα από το south !${want}!`);
+    if (d.n[d.part]) bad.add(`το ${who} έχει και δείκτη και τελεία NULL. Κράτησε ένα από τα δύο`);
+  }
+  for (const n of shapes) if (n.k === "dnode" && n.typed) bad.add(`στον «${n.t}» η τελεία είναι γραμμένη ως κείμενο. Σβήσε την: τη βάζει το ptrArr όπου ξεκινά δείκτης και το nullDot όπου είναι NULL`);
+  const edge = (p) => shapes.find((n) => n.k === "dnode" && Math.abs(Math.abs(p.x - n.x) - n.w / 2) < 0.12 && Math.abs(p.y - n.y) < n.h / 2 + E);
+  for (const a of arrows) if (!a.ptr) {
+    const p = edge(a.pts[0]), q = edge(a.pts[a.pts.length - 1]);
+    if (p && q && p !== q) bad.add(`το βέλος «${p.t}» → «${q.t}» δεν έχει τελεία στην αρχή. Σχεδίασέ το με ptrArr, μέσα από το κελί του «${p.t}»`);
+  }
   // Κλάση: ορθογώνιο με τίτλο και αμέσως κάτω του σώμα με αριστερή στοίχιση.
   const pair = new Map();
   // Χωρίς σχήματα ροής, σώμα είναι και όποιο ορθογώνιο έχει γραμμές «Όνομα:» ή «Μέθοδος()», ακόμη κι αν είναι κεντραρισμένο ή μακριά από τον τίτλο.
@@ -336,9 +356,12 @@ function check(src, base) {
 /* ---------- Εκτέλεση ---------- */
 // Οι έτοιμες εντολές του aepp-flow.sty γράφονται αναλυτικά, ώστε να ελέγχονται και αυτές.
 const A = "\\s*\\{([^{}]*)\\}", expand = (s) => s
+  .replace(/\\usetikzlibrary\s*\{[^{}]*\}/g, "")
+  .replace(new RegExp("\\\\ListHead" + A.repeat(4) + "\\s*;?", "g"), "\\node[ptrbox] ($1) at ($2) {$3}; \\draw[simpleArr] ($1.east) -- ++(0.6, 0) |- ($$($4.west)+(0, 0.20)$$);")
+  .replace(new RegExp("\\\\ListTail" + A.repeat(4) + "\\s*;?", "g"), "\\node[ptrbox] ($1) at ($2) {$3}; \\draw[simpleArr] ($1.west) -- ++(-0.6, 0) |- ($$($4.east)+(0, -0.20)$$);")
   .replace(new RegExp("\\\\WrapReturnRight" + A.repeat(4), "g"), "\\draw[arr] ($1) -- ($1 |- 0, $3) -- ($4, $3) |- ($2);")
   .replace(new RegExp("\\\\WrapFalseLeft" + A.repeat(5), "g"), "\\draw[arr] ($1) -- ($3, 0 |- $1) node[lblH] {$5} -- ($3, $4) -| ($2);")
-  .replace(/\\ListNode\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, "\\node[dnode] ($1) at ($2) ").replace(/(\\node\[dnode\] \([^()]*\) at \([^()]*\) \s*\{[^{}]*\})(?!\s*;)/g, "$1;")
+  .replace(/\\ListNode\s*\{([^{}]*)\}\s*\{([^{}]*)\}\s*\{((?:[^{}]|\{[^{}]*\})*)\}\s*;?/g, "\\node[dnode] ($1) at ($2) {\\hspace{0.18cm}\\nodepart{two}\\hspace{0.25cm}$3\\hspace{0.25cm}\\nodepart{three}\\hspace{0.18cm}};")
   .replace(/(\\List(?:Link|Ends)\s*\{[^{}]*\}\s*\{[^{}]*\})(?!\s*;)/g, "$1;")
   .replace(new RegExp("\\\\EndIfBar" + A.repeat(5), "g"), "\\coordinate ($1) at (-$4, $5); \\coordinate ($2) at (0, $5); \\coordinate ($3) at ($4, $5); \\draw[line] ($1) -- ($3);");
 const text = uncomment(fs.readFileSync(file, "utf8").replace(/\r\n?/g, "\n")).normalize("NFC").replace(/&gt;/g, ">").replace(/&lt;/g, "<");
