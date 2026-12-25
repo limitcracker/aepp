@@ -1,5 +1,5 @@
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{aepp-flow}[2026/12/24 v1.5 AEPP Flowchart Ruleset]
+\ProvidesPackage{aepp-flow}[2026/12/25 v1.6 AEPP Flowchart Ruleset]
 
 \RequirePackage{tikz}
 \usetikzlibrary{shapes.geometric, shapes.multipart, arrows.meta, positioning, calc}
@@ -18,13 +18,13 @@
   },
   proc/.style={
     rectangle, draw=black, line width=1.1pt, fill=white,
-    minimum width=2.4cm, minimum height=0.75cm
+    minimum width=3.0cm, minimum height=0.85cm
   },
   io/.style={
     trapezium, trapezium left angle=70, trapezium right angle=110,
     trapezium stretches=true,
     draw=black, line width=1.1pt, fill=white,
-    minimum width=3.0cm, minimum height=0.75cm
+    minimum width=3.0cm, minimum height=0.85cm
   },
   cond/.style={
     diamond, draw=black, line width=1.1pt, fill=white,
@@ -33,6 +33,8 @@
   merge/.style={coordinate},
   lblH/.style={midway, above=2pt, font=\footnotesize\bfseries},
   lblV/.style={pos=0.35, right=2pt, font=\footnotesize\bfseries},
+  % Label to the left of a vertical arrow, close to the bottom corner of the diamond
+  lblVL/.style={pos=0.18, left=6pt, font=\footnotesize\bfseries, fill=white, inner sep=2pt},
   % Doubly linked list: node with three cells (one = prev, two = text, three = next)
   dnode/.style={
     rectangle split, rectangle split horizontal, rectangle split parts=3,

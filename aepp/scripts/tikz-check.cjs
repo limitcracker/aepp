@@ -13,7 +13,6 @@ const fs = require("fs"), path = require("path");
 const { tw } = require("./lib/metrics.cjs");
 
 const TIP = 0.25;   // μήκος αιχμής
-const WHITE = 0.42; // μήκος της λευκής αιχμής (inheritArr)
 const MIN = 0.55;   // ελάχιστο βέλος μαζί με την αιχμή, με ανοχή για την προσέγγιση των μεγεθών
 const E = 0.05, PT = 1 / 28.45;
 const file = process.argv[2];
@@ -198,13 +197,16 @@ function check(src, base) {
     const L = pts.length - 1, first = trim(pts[0], pts[1]), last = trim(pts[L], pts[L - 1]);
     pts[0] = first; pts[L] = last;
     pts = pts.filter((q, j) => !j || Math.hypot(q.x - pts[j - 1].x, q.y - pts[j - 1].y) > 1e-6);
-    const f = flat(o, st), ptr = o.includes("ptrArr"), arrow = ptr || o.includes("arr") || f.some((x) => /^-?>|->|-\{/.test(x)), white = f.some((x) => /-\{\s*Triangle\s*\[[^\]]*\bopen\b/.test(x));
+    const f = flat(o, st), ptr = o.includes("ptrArr"), arrow = ptr || o.includes("arr") || f.some((x) => /^-?>|->|-\{/.test(x));
+    // Μεγάλη λευκή αιχμή: ανοιχτό τρίγωνο τουλάχιστον 10pt. Κρατάμε το μήκος του, για να μετρηθεί η γραμμή που φαίνεται.
+    const tri = f.map((x) => (x.match(/-\{\s*Triangle\s*\[([^\]]*)\]/) || [])[1]).filter(Boolean).pop(), size = tri ? ["length", "width"].map((k) => cm(get(options(tri), k)) || 0) : [0, 0];
+    const white = !!tri && options(tri).includes("open") && Math.min(...size) > 9.9 * PT, tip = tri ? size[0] || TIP : TIP;
     if (pts.length < 2) { if (arrow) bad.add(`ένα βέλος στο ${name(first)} δεν έχει καθόλου γραμμή. Απομάκρυνε τα σχήματα`); return; }
     if (!arrow && pts.length === 2 && Math.abs(pts[0].y - pts[1].y) < E) { // ίσως χώρισμα μέσα σε κλάση: κρίνεται όταν βρεθούν οι κλάσεις
       const x0 = Math.min(pts[0].x, pts[1].x), x1 = Math.max(pts[0].x, pts[1].x), n = shapes.find((b) => b.k === "proc" && Math.abs(pts[0].y - b.y) < b.h / 2 - E && x0 > b.x - b.w / 2 - 0.1 && x1 < b.x + b.w / 2 + 0.1);
       if (n) { seps.push({ pts, n, w: x1 - x0 }); return; }
     }
-    (arrow ? arrows : lines).push({ pts, ptr, white });
+    (arrow ? arrows : lines).push({ pts, ptr, white, tip });
     if (ptr) pointer(pts);
   }
   // Δείκτης διπλά συνδεδεμένης λίστας: ξεκινά μέσα από το κελί του και καταλήγει στην απέναντι πλευρά.
@@ -269,12 +271,15 @@ function check(src, base) {
     if (b.wide) for (const t of b.rows) if (tw(t) * b.thin > b.wide) bad.add(`στην κλάση «${a.t}» το «${t}» δεν χωρά στο πλάτος`);
   }
   for (const s of seps) {
-    if (!pair.has(s.n) && !members(s.n)) lines.push(s);
+    if (!pair.has(s.n)) lines.push(s);
     else if (s.w < s.n.w - 0.2) bad.add(`η γραμμή που χωρίζει ιδιότητες και μεθόδους στο «${s.n.t}» δεν πάει από άκρη σε άκρη`);
   }
   // Κληρονομικότητα: βέλος που καταλήγει σε κλάση έχει μεγάλη λευκή αιχμή.
   const classes = new Set([...pair.keys(), ...pair.values()]);
-  for (const a of arrows) { const z = a.pts[a.pts.length - 1]; if (z.n && classes.has(z.n) && !a.white) bad.add(`το βέλος προς την κλάση «${(pair.get(z.n) || z.n).t}» δεν είναι το μεγάλο λευκό. Σχεδίασέ το με inheritArr`); }
+  for (const a of arrows) {
+    const z = a.pts[a.pts.length - 1], c = z.n || [...classes].find((n) => { const x = Math.abs(z.x - n.x) - n.w / 2, y = Math.abs(z.y - n.y) - n.h / 2; return Math.max(x, y) < E && Math.max(x, y) > -E; });
+    if (classes.has(c) && !a.white) bad.add(`το βέλος προς την κλάση «${(pair.get(c) || c).t}» δεν είναι το μεγάλο λευκό. Σχεδίασέ το με inheritArr`);
+  }
   const flow = shapes.some((n) => n.k !== "circle"), segs = [];
   for (const a of [...arrows, ...lines]) for (let j = 1; j < a.pts.length; j++) segs.push({ a: a.pts[j - 1], b: a.pts[j], of: a, last: j === a.pts.length - 1 });
   const len = (s) => Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y);
@@ -283,7 +288,7 @@ function check(src, base) {
   const onBar = (p) => segs.some((s) => lines.includes(s.of) && Math.abs(s.a.y - s.b.y) < E && len(s) > E && on(p, s) !== null);
   for (const a of arrows) {
     const P = a.pts, z = P[P.length - 1], q = P[P.length - 2], s = { a: q, b: z };
-    const tip = a.white ? WHITE : TIP;
+    const tip = a.tip || TIP;
     if (len(s) < MIN - TIP + tip) bad.add(`στο βέλος ${name(P[0])} → ${name(z)} φαίνεται γραμμή μόνο ${nice(len(s) - tip)} cm πριν από την αιχμή. Απομάκρυνε τα σχήματα`);
     if (z.n && z.n.k === "cond" && z.side !== "north") bad.add(`το βέλος ${name(P[0])} → ${name(z)} μπαίνει στον ρόμβο από το πλάι. Κατάληξε στη γραμμή πάνω από τον ρόμβο`);
     for (const b of [...arrows, ...lines]) if (b !== a) {
