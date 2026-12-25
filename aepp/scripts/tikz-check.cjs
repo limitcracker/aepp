@@ -82,7 +82,7 @@ function sized(kind, opts, text) {
 /* ---------- Έλεγχος ενός tikzpicture ---------- */
 function check(src, base) {
   const bad = new Set(), skipped = new Set();
-  const st = { ...base }, nodes = {}, shapes = [], labels = [], arrows = [], lines = [], seps = [], dots = [];
+  const st = { ...base }, nodes = {}, shapes = [], labels = [], arrows = [], lines = [], seps = [], dots = []; let nullWord = false;
   let i = src.match(/^\s*/)[0].length, pic = "";
   if (src[i] === "[") { const e = close(src, i); pic = src.slice(i + 1, e - 1); readStyles(pic, st); i = e; }
 
@@ -153,7 +153,8 @@ function check(src, base) {
     const sz = f.includes("coordinate") ? { w: 0, h: 0 } : sized(k, f, text || ""), pos = at || relative(o, sz) || (o.some((x) => /\bof\b/.test(x)) ? null : { x: 0, y: 0 });
     if (!pos) throw new Error("θέση");
     if (f.includes("coordinate")) { if (name) nodes[name] = { x: pos.x, y: pos.y }; return; }
-    const n = { ...sz, k, x: pos.x, y: pos.y, t: (k === "dnode" ? cellText(text) : rows(text || "").join(" ").trim()) || name, rows: rows(text || ""), box: k === "dnode" ? cell(text).match(MB) : null, typed: k === "dnode" && /[·•∙]|\\cdot|\\bullet/.test(text.replace(cell(text), "")), left: f.includes("align=left"), drawn: f.filter((x) => /^draw\b/.test(x) && !/^draw opacity/.test(x)).some((x, i, l) => i === l.length - 1 && !/none/.test(x)), wide: cm(get(f, "text width")) || 0, thin: /^(?!.*bf)/.test(get(f, "font") || "bf") ? 0.9 : 1 };
+    const n = { ...sz, k, x: pos.x, y: pos.y, t: (k === "dnode" ? cellText(text) : rows(text || "").join(" ").trim()) || name, rows: rows(text || ""), box: k === "dnode" ? cell(text).match(MB) : null, val: k === "dnode" ? cellText(text) : "", around: k === "dnode" && cell(text).replace(MB, "").replace(/\\(?:bfseries|mdseries|itshape|normalsize|small|footnotesize)\b|\s/g, "") !== "", // κάτι δίπλα στο κουτί μετακινεί την τιμή
+      typed: k === "dnode" && /[·•∙]|\\cdot|\\bullet/.test(text.replace(cell(text), "")), left: f.includes("align=left"), drawn: f.filter((x) => /^draw\b/.test(x) && !/^draw opacity/.test(x)).some((x, i, l) => i === l.length - 1 && !/none/.test(x)), wide: cm(get(f, "text width")) || 0, thin: /^(?!.*bf)/.test(get(f, "font") || "bf") ? 0.9 : 1 };
     const an = k ? get(f, "anchor") || "" : "";
     if (/north/.test(an)) n.y -= n.h / 2; if (/south/.test(an)) n.y += n.h / 2; if (/west/.test(an)) n.x += n.w / 2; if (/east/.test(an)) n.x -= n.w / 2;
     if (name) nodes[name] = n;
@@ -167,7 +168,7 @@ function check(src, base) {
   const fromNull = (n) => bad.add(`από την τελεία NULL του «${n.t}» ξεκινά γραμμή. Σβήσε την: το NULL είναι μόνο η τελεία μέσα στο κελί`);
   function draw(s) { // το κομμάτι μετά το \draw
     let p = 0, o = [], pts = [], op = null, wait = [], rel = false;
-    for (const m of s.matchAll(/\(\s*([^().,$]+?)\s*(?:\.[\w ]+)?\)/g)) if ((nodes[m[1]] || {}).dot) fromNull(nodes[m[1]].dot);
+    for (const m of s.replace(/\$[^$]*\$/g, "").matchAll(/\(\s*([^().,$]+?)\s*(?:\.[\w ]+)?\)/g)) if ((nodes[m[1]] || {}).dot) fromNull(nodes[m[1]].dot);
     const label = (l, a, b) => {
       const f = flat(l.o, st); let q = cm(get(f, "pos")); const near = f.lastIndexOf("midway"), at = f.findIndex((x) => x.startsWith("pos"));
       if (isNaN(q) || near > at) q = 0.5;
@@ -252,7 +253,7 @@ function check(src, base) {
     if (/\s/.test(src[i])) { i++; continue; }
     let e = i; while (e < src.length && src[e] !== ";") e = "{[".includes(src[e]) ? close(src, e) : e + (src[e] === "\\" ? 2 : 1);
     const cmd = src.slice(i, e).trim(); i = e + 1; if (!cmd) continue;
-    if (/^\\(node|draw)\b/.test(cmd) && /\{\s*(?:\\[a-z]+\s*)*NULL\s*\}/.test(cmd) && shapes.some((n) => n.k === "dnode")) bad.add("δίπλα στη λίστα είναι γραμμένη η λέξη «NULL». Σβήσε την: το NULL είναι μόνο η τελεία μέσα στο κελί");
+    if (/^\\(node|draw)\b/.test(cmd) && /\{\s*(?:\\[a-z]+\s*)*NULL\s*\}/.test(cmd)) nullWord = true;
     try {
       let m;
       if ((m = cmd.match(/^\\node\b/))) node(cmd.slice(5));
@@ -275,9 +276,10 @@ function check(src, base) {
   for (const d of dots) for (const a of [...arrows, ...lines]) if (!a.ptr && [a.pts[0], a.pts[a.pts.length - 1]].some((p) => Math.hypot(p.x - d.x, p.y - d.y) < 0.12)) fromNull(d.n);
   // Η τιμή κάθε κόμβου σε κουτί σταθερού πλάτους: ίδιοι κόμβοι, τιμή στο κέντρο.
   const list = shapes.filter((n) => n.k === "dnode");
+  if (nullWord && list.length) bad.add("δίπλα στη λίστα είναι γραμμένη η λέξη «NULL». Σβήσε την: το NULL είναι μόνο η τελεία μέσα στο κελί");
   for (const n of list) {
-    if (!n.box || (n.box[2] && n.box[2] !== "c")) bad.add(`η τιμή «${n.t}» δεν είναι κεντραρισμένη σε σταθερό πλάτος. Γράψε \\makebox[1.4cm][c]{${n.t}} στο μεσαίο κελί, χωρίς \\hspace, ή χρησιμοποίησε την \\ListNode`);
-    else if (tw(n.t) > cm(n.box[1]) + 0.1) bad.add(`η τιμή «${n.t}» δεν χωρά στο μεσαίο κελί. Μεγάλωσε το πλάτος σε όλους τους κόμβους: [aepp, listWidth=${(Math.ceil((tw(n.t) + 0.3) * 5) / 5).toFixed(1)}cm]`);
+    if (!n.box || n.around || (n.box[2] && n.box[2] !== "c")) bad.add(`η τιμή «${n.t}» δεν είναι κεντραρισμένη σε σταθερό πλάτος. Γράψε \\makebox[1.4cm][c]{${n.t}} στο μεσαίο κελί, χωρίς \\hspace, ή χρησιμοποίησε την \\ListNode`);
+    else if (tw(n.val) > cm(n.box[1]) + 0.1) bad.add(`η τιμή «${n.t}» δεν χωρά στο μεσαίο κελί. Μεγάλωσε το πλάτος σε όλους τους κόμβους: [aepp, listWidth=${(Math.ceil((tw(n.val) + 0.3) * 5) / 5).toFixed(1)}cm]`);
   }
   if (list.some((n) => Math.abs(n.w - list[0].w) > E)) bad.add("οι κόμβοι της λίστας δεν έχουν όλοι το ίδιο πλάτος. Δώσε το ίδιο \\makebox[1.4cm][c]{...} σε όλους");
   for (const n of shapes) if (n.k === "dnode" && n.typed) bad.add(`στον «${n.t}» η τελεία είναι γραμμένη ως κείμενο. Σβήσε την: τη βάζει το ptrArr όπου ξεκινά δείκτης και το nullDot όπου είναι NULL`);
@@ -362,6 +364,11 @@ function check(src, base) {
       if (!arrows.includes(b)) continue;
       for (const v of P.slice(1)) { if (v.n) continue; const r = on(v, e); if (r !== null && r > E && r < MIN && !(v === z && B[B.length - 1] === z)) bad.add(`στο ${name(v)} ένα βέλος πέφτει ${nice(r)} cm από την αιχμή προς ${name(e.b)}. Βάλε το σημείο πιο πάνω`); }
     }
+  }
+  // Από εντολή φεύγει ένα μόνο βέλος. Δύο δρόμοι βγαίνουν μόνο από ρόμβο.
+  if (shapes.some((n) => ["term", "io", "cond"].includes(n.k))) for (const n of shapes) if (["term", "io", "proc", "cond"].includes(n.k)) {
+    const out = arrows.filter((a) => a.pts[0].n === n && !a.ptr && !a.white), max = n.k === "cond" ? 2 : 1;
+    if (out.length > max) bad.add(`από το «${n.t}» φεύγουν ${out.length} βέλη (προς ${out.map((a) => name(a.pts[a.pts.length - 1])).join(" και ")}). ${max === 1 ? "Από εντολή φεύγει ένα: κράτησε αυτό που ακολουθεί ο αλγόριθμος" : "Από συνθήκη φεύγουν δύο, ΑΛΗΘΗΣ και ΨΕΥΔΗΣ"}`);
   }
   // Στον ρόμβο καταλήγει ένα μόνο βέλος. Τα υπόλοιπα πέφτουν στη γραμμή πάνω από αυτόν.
   for (const n of shapes) if (n.k === "cond") {
