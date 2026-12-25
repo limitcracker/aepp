@@ -297,61 +297,62 @@ node scripts/tikz-check.cjs diagramma.tex
 
 - **Κάθε κλάση φαίνεται ως ένα ενιαίο ορθογώνιο.** Ο τίτλος και το σώμα έχουν ακριβώς το ίδιο πλάτος και ακουμπούν: το σώμα μπαίνει με `anchor=north` στο `(τίτλος.south)`, ποτέ με δικές του συντεταγμένες. Δώσε πλάτος που χωρά τη μεγαλύτερη ιδιότητα, αλλιώς το TikZ πλαταίνει μόνο το σώμα.
 - **Οι ιδιότητες αρχίζουν από την αριστερή πλευρά.** Σκέτο `align=left` δεν αρκεί, θέλει και `text width`.
-- **Κάθε ιδιότητα τελειώνει με άνω και κάτω τελεία**: `Όνομα:`. Οι μέθοδοι γράφονται με `()`.
-- Διακεκομμένη γραμμή χωρίζει ιδιότητες και μεθόδους, από άκρη σε άκρη, δεμένη στο σώμα και χωρίς να ακουμπά κείμενο. Μένει και όταν δεν υπάρχουν μέθοδοι.
-- Το βέλος της κληρονομικότητας πάει από τις υποκλάσεις στη γονική. Οι γραμμές των υποκλάσεων ενώνονται σε μία οριζόντια και από εκεί ανεβαίνει ένα βέλος.
+- **Κάθε ιδιότητα τελειώνει με άνω και κάτω τελεία**: `Όνομα:`. Οι μέθοδοι γράφονται με παρενθέσεις: `Κινείται( )`.
+- Συνεχής γραμμή χωρίζει ιδιότητες και μεθόδους, από άκρη σε άκρη, δεμένη στο σώμα και χωρίς να ακουμπά κείμενο. Μένει και όταν δεν υπάρχουν μέθοδοι: τότε κλείσε την τελευταία ιδιότητα με `\\[0.65cm]` και βάλε τη γραμμή στο `yshift=0.5cm`.
+- **Το βέλος της κληρονομικότητας είναι ένα μεγάλο λευκό τρίγωνο** (`inheritArr`), ποτέ το μικρό μαύρο `arr`. Πάει από τις υποκλάσεις στη γονική: οι γραμμές των υποκλάσεων ενώνονται σε μία οριζόντια (`line`) και από εκεί ανεβαίνει ένα βέλος. Άφησε περίπου 1 cm από την οριζόντια ως τη γονική, για να φαίνεται γραμμή κάτω από το τρίγωνο.
 
 ```latex
 \begin{tikzpicture}[
   aepp,
   clsTitle/.style={
     rectangle, draw=black, line width=1.1pt, fill=white,
-    minimum width=6.2cm, minimum height=0.8cm,
+    minimum width=4.6cm, minimum height=0.8cm,
     inner xsep=8pt, align=center, font=\small\bfseries
   },
   clsBody/.style={
     rectangle, draw=black, line width=1.1pt, fill=white,
-    minimum width=6.2cm, text width=5.6cm,
+    minimum width=4.6cm, text width=4.0cm, minimum height=2.6cm,
     inner xsep=8pt, inner ysep=8pt,
     align=left, anchor=north, font=\small
   }
 ]
-  % --- ΑΤΟΜΟ ---
-  \node[clsTitle] (sup_name) at (0, 4.0) {ΑΤΟΜΟ};
-  \node[clsBody, minimum height=3.2cm] (sup_prop) at (sup_name.south) {%
-    Όνομα:\\
-    Επώνυμο:\\
-    ΌνομαΠατέρα:\\
-    Διεύθυνση:\\
-    Τηλέφωνο:\\[0.65cm]
+  % --- ΖΩΟ (γονική) ---
+  \node[clsTitle] (sup_name) at (0, 4.2) {ΖΩΟ};
+  \node[clsBody] (sup_prop) at (sup_name.south) {%
+    Βάρος:\\
+    Ύψος:\\[0.55cm]
+    Τρώει( )\\
+    Κινείται( )
   };
-  \draw[dashed, line width=0.9pt]
-    ([yshift=0.5cm]sup_prop.south west) -- ([yshift=0.5cm]sup_prop.south east);
+  \draw[line width=0.9pt]
+    ([yshift=1.35cm]sup_prop.south west) -- ([yshift=1.35cm]sup_prop.south east);
 
-  % --- ΕΚΠΑΙΔΕΥΤΙΚΟΣ ---
-  \node[clsTitle] (ekp_name) at (-4.0, -1.2) {ΕΚΠΑΙΔΕΥΤΙΚΟΣ};
-  \node[clsBody, minimum height=2.6cm] (ekp_prop) at (ekp_name.south) {%
-    ΑριθμόςΜητρώουΕκπαιδευτικού:\\
-    Ειδικότητα:\\
-    ΗμερομηνίαΔιορισμού:\\[0.65cm]
+  % --- ΕΡΠΕΤΟ ---
+  \node[clsTitle] (rep_name) at (-3.6, -0.6) {ΕΡΠΕΤΟ};
+  \node[clsBody] (rep_prop) at (rep_name.south) {%
+    Δέρμα:\\
+    Δηλητήριο:\\[0.55cm]
+    Κινείται( )\\
+    Κοιμάται( )
   };
-  \draw[dashed, line width=0.9pt]
-    ([yshift=0.5cm]ekp_prop.south west) -- ([yshift=0.5cm]ekp_prop.south east);
+  \draw[line width=0.9pt]
+    ([yshift=1.35cm]rep_prop.south west) -- ([yshift=1.35cm]rep_prop.south east);
 
-  % --- ΜΑΘΗΤΗΣ ---
-  \node[clsTitle] (math_name) at (4.0, -1.2) {ΜΑΘΗΤΗΣ};
-  \node[clsBody, minimum height=2.6cm] (math_prop) at (math_name.south) {%
-    ΑριθμόςΜητρώουΜαθητή:\\
-    ΗμερομηνίαΕγγραφής:\\
-    ΤάξηΕγγραφής:\\[0.65cm]
+  % --- ΠΤΗΝΟ ---
+  \node[clsTitle] (bird_name) at (3.6, -0.6) {ΠΤΗΝΟ};
+  \node[clsBody] (bird_prop) at (bird_name.south) {%
+    Φτερά:\\
+    Ράμφος:\\[0.55cm]
+    Κινείται( )\\
+    Επωάζει( )
   };
-  \draw[dashed, line width=0.9pt]
-    ([yshift=0.5cm]math_prop.south west) -- ([yshift=0.5cm]math_prop.south east);
+  \draw[line width=0.9pt]
+    ([yshift=1.35cm]bird_prop.south west) -- ([yshift=1.35cm]bird_prop.south east);
 
-  % --- Σχέση κληρονομικότητας ---
-  \coordinate (join) at (0, -0.3);
-  \draw[line] (ekp_name.north) -- (-4.0, -0.3) -- (4.0, -0.3) -- (math_name.north);
-  \draw[arr]  (join) -- (sup_prop.south);
+  % --- Σχέση κληρονομικότητας (μεγάλο λευκό βέλος) ---
+  \coordinate (join) at (0, 0.25);
+  \draw[line] (rep_name.north) -- (-3.6, 0.25) -- (3.6, 0.25) -- (bird_name.north);
+  \draw[inheritArr] (join) -- (sup_prop.south);
 \end{tikzpicture}
 ```
 
