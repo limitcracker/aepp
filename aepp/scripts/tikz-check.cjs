@@ -356,12 +356,18 @@ function check(src, base) {
     for (const a of [...arrows, ...lines]) { const p = a.pts[0].n, q = a.pts[a.pts.length - 1].n; if (root.has(p) && root.has(q)) root.set(find(p), find(q)); }
     const parts = [...new Set(shapes.map(find))].map((r) => shapes.filter((n) => find(n) === r)).filter((g) => g.length > 1 || lettered(g[0])).map((g) => ({
       top: g.reduce((a, b) => (b.y > a.y + E ? b : a)), x0: Math.min(...g.map((n) => n.x - n.w / 2)), x1: Math.max(...g.map((n) => n.x + n.w / 2)), y0: Math.min(...g.map((n) => n.y - n.h / 2)), y1: Math.max(...g.map((n) => n.y + n.h / 2)) }));
+    // Κόμβοι του ίδιου σχήματος: κενό από κύκλο σε κύκλο, ακόμη κι αν έχουν άλλον γονέα. Όσοι συνδέονται κρίνονται από το μήκος του βέλους.
+    const tied = (n, q) => [...arrows, ...lines].some((a) => { const u = a.pts[0].n, v = a.pts[a.pts.length - 1].n; return (u === n && v === q) || (u === q && v === n); });
+    shapes.forEach((n, i) => shapes.slice(0, i).forEach((q) => {
+      const gap = Math.hypot(n.x - q.x, n.y - q.y) - (n.w + q.w) / 2;
+      if (find(n) === find(q) && gap > 0 && gap < 0.45 && !tied(n, q)) bad.add(`οι κόμβοι «${q.t}» και «${n.t}» απέχουν μόνο ${nice(gap)} cm. Άφησε τουλάχιστον 0,5 cm από κύκλο σε κύκλο, ανοίγοντας και τους γονείς τους`);
+    }));
     if (parts.length < 2) return;
     parts.forEach((a, i) => parts.slice(0, i).forEach((b) => {
       const dx = Math.max(a.x0 - b.x1, b.x0 - a.x1), dy = Math.max(a.y0 - b.y1, b.y0 - a.y1);
-      if (dx > 1.25 || dy > 2.45) return;
+      if (dx > 1.25 || dy > 1.25) return;
       const who = `τα σχήματα με κορυφή «${b.top.t}» και «${a.top.t}»`;
-      bad.add(dy > 0 && dx <= 0 ? `${who} απέχουν κατακόρυφα ${nice(dy)} cm και μοιάζουν ένα. Κατέβασε το δεύτερο, ώστε να μείνουν τουλάχιστον 2,5 cm` : `${who} απέχουν οριζόντια ${nice(dx)} cm και μοιάζουν ένα. Άφησε τουλάχιστον 1,3 cm`);
+      bad.add(dy > 0 && dx <= 0 ? `${who} απέχουν κατακόρυφα ${nice(dy)} cm και μοιάζουν ένα. Κατέβασε το δεύτερο, ώστε να μείνουν τουλάχιστον 1,3 cm` : `${who} απέχουν οριζόντια ${nice(dx)} cm και μοιάζουν ένα. Άφησε τουλάχιστον 1,3 cm`);
     }));
     for (const l of letters) {
       const { x, y } = mid(l), near = parts.filter((p) => p.top.x > x).sort((p, q) => Math.hypot(p.top.x - x, p.top.y - y) - Math.hypot(q.top.x - x, q.top.y - y))[0];
