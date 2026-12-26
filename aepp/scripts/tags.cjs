@@ -49,7 +49,7 @@ function resolve(name, kind) {
   return t;
 }
 const label = (id) => (byId.get(id) || { name: id }).name;
-const mark = (t) => (t.status === "proposed" ? " (νέα)" : "") + (t.definition_needed ? " (;)" : "");
+const mark = (t) => (t.status === "proposed" ? " (νέα)" : "") + (t.definition_needed ? " (;)" : "") + (t.on_hold ? " (σε αναμονή)" : "");
 const line = (t) => `- ${t.name}${mark(t)}: ${t.note || ""}` + (t.aliases ? ` [αλλιώς: ${t.aliases.join(", ")}]` : "") + (t.parent ? ` [ειδική του: ${label(t.parent)}]` : "");
 
 if (mode === "--list") {
@@ -90,11 +90,14 @@ if (mode === "--add") {
 if (mode === "--approve" || mode === "--deprecate") {
   if (args.length !== 1) fail(`Χρήση: ${mode} "Όνομα"`);
   // Μόνο με το επίσημο όνομα ή το id: ένα παλιό όνομα μπορεί να οδηγεί σε ετικέτα που πήρε τη θέση άλλης και να άλλαζε εκείνη.
-  const named = all.filter((x) => x.id === args[0] || key(x.name) === key(args[0])), live = named.filter((x) => x.status !== "deprecated"), t = live[0] || named[0];
-  if (!t) fail(`το «${args[0]}» δεν είναι επίσημο όνομα. Είναι άλλο όνομα της «${must(args[0]).name}»: αν εννοείς αυτήν, γράψε το επίσημο.`, 1);
-  if (live.length > 1) fail(`το «${args[0]}» υπάρχει δύο φορές. Γράψε το id: ${live.map((x) => x.id).join(" ή ")}.`, 1);
+  const exact = (n) => {
+    const named = all.filter((x) => x.id === n || key(x.name) === key(n)), live = named.filter((x) => x.status !== "deprecated");
+    if (!named.length) fail(`το «${n}» δεν είναι επίσημο όνομα. Είναι άλλο όνομα της «${must(n).name}»: αν εννοείς αυτήν, γράψε το επίσημο.`, 1);
+    if (live.length > 1) fail(`το «${n}» υπάρχει δύο φορές. Γράψε το id: ${live.map((x) => x.id).join(" ή ")}.`, 1);
+    return live[0] || named[0];
+  }, t = exact(args[0]);
   if (mode === "--approve") { if (t.status !== "proposed") fail(`η «${t.name}» δεν είναι πρόταση (${t.status}).`, 1); save({ ...t, status: "active", approved: today() }, `Εγκρίθηκε: ${t.name}`); }
-  const into = o.into && must(o.into); if (into && (into.id === t.id || into.status === "deprecated")) fail("Η --into πρέπει να είναι άλλη ετικέτα, σε χρήση.", 1);
+  const into = o.into && exact(o.into); if (into && (into.id === t.id || into.status === "deprecated")) fail("Η --into πρέπει να είναι άλλη ετικέτα, σε χρήση.", 1);
   if (t.status === "deprecated") fail(`η «${t.name}» έχει ήδη αποσυρθεί.`, 1);
   save({ ...t, status: "deprecated", ...(into && { merged_into: into.id }) }, `Αποσύρθηκε: ${t.name}${into ? `, τώρα «${into.name}»` : ""}`);
 }
@@ -127,6 +130,7 @@ for (const f of args) {
         if (t.status === "proposed" && !isNew) bad.push(`${at}: η «${t.name}» είναι πρόταση. Γράψε δίπλα (νέα)`);
         if (t.status === "active" && isNew) bad.push(`${at}: η «${t.name}» υπάρχει ήδη. Σβήσε το (νέα)`);
         if (t.definition_needed) guess.add(t.name);
+        if (t.on_hold) bad.push(`${at}: η «${t.name}» είναι σε αναμονή και δεν μπαίνει ακόμη σε ασκήσεις`);
       } else if (!isNew) { const n = near(key(text), kind); bad.push(`${at}: δεν υπάρχει «${text}» στις ${KINDS[kind].toLowerCase()}. ` + (other ? `Ανήκει στις ${KINDS[other.kind].toLowerCase()}` : n.length ? `Μήπως ${n.join(" ή ")};` : "Αν χρειάζεται, πρότεινέ την με --add και γράψε δίπλα (νέα)")); }
       if (isNew) fresh.add(t ? t.name : text);
       const M = count[t ? t.kind : kind], n = t ? t.name : text, c = M.get(n) || { n: 0, y: {} }; c.n++; if (year) c.y[year] = (c.y[year] || 0) + 1; M.set(n, c);
