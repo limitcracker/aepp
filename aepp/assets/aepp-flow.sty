@@ -35,6 +35,12 @@
   lblV/.style={pos=0.35, right=2pt, font=\footnotesize\bfseries},
   % Label to the left of a vertical arrow, close to the bottom corner of the diamond
   lblVL/.style={pos=0.18, left=6pt, font=\footnotesize\bfseries, fill=white, inner sep=2pt},
+  % Trees and graphs: vertex, and the letter (α., β.) next to the root when a figure has several
+  gnode/.style={
+    circle, draw=black, line width=1pt, fill=white,
+    minimum size=1.1cm, inner sep=1pt, font=\large\bfseries
+  },
+  glab/.style={font=\large\bfseries},
   % Doubly linked list: node with three cells (one = prev, two = text, three = next)
   dnode/.style={
     rectangle split, rectangle split horizontal, rectangle split parts=3,
