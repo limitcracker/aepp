@@ -7,7 +7,7 @@
  *
  * Δεν χρειάζεται LaTeX: τα μεγέθη υπολογίζονται κατά προσέγγιση από το στιλ και το κείμενο.
  * Όσα δεν μπορεί να διαβάσει τα αναφέρει ως «δεν ελέγχθηκε».
- * Κωδικοί εξόδου: 0 σωστό, 1 βρέθηκαν λάθη, 2 λάθος χρήση ή τίποτα προς έλεγχο.
+ * Κωδικοί εξόδου: 0 σωστό, 1 βρέθηκαν λάθη ή έμεινε κάτι χωρίς έλεγχο, 2 λάθος χρήση ή τίποτα προς έλεγχο.
  */
 const fs = require("fs"), path = require("path");
 const { tw } = require("./lib/metrics.cjs");
@@ -161,7 +161,7 @@ function check(src, base) {
     if (k) shapes.push(n); else if ((text || "").trim()) {
       const b = box(n.x, n.y, text, f.some((x) => /footnotesize/.test(x))), an = get(f, "anchor") || "";
       const mx = /west/.test(an) ? (b.x1 - b.x0) / 2 : /east/.test(an) ? (b.x0 - b.x1) / 2 : 0, my = /base|south/.test(an) ? (b.y1 - b.y0) / 2 : /north/.test(an) ? (b.y0 - b.y1) / 2 : 0;
-      labels.push({ ...b, x0: b.x0 + mx, x1: b.x1 + mx, y0: b.y0 + my, y1: b.y1 + my });
+      labels.push({ ...b, glab: o.includes("glab"), free: true, x0: b.x0 + mx, x1: b.x1 + mx, y0: b.y0 + my, y1: b.y1 + my });
     }
     if (k === "io" && /\\\\/.test(text)) bad.add(`το κείμενο «${n.t}» σπάει σε γραμμές. Στο παραλληλόγραμμο μένει σε μία`);
   }
@@ -187,7 +187,7 @@ function check(src, base) {
       else if (s.startsWith("|-", p) || s.startsWith("-|", p)) { flush(); op = s.slice(p, p + 2); p += 2; }
       else if (/^\+\+\s*\(/.test(s.slice(p))) { rel = true; p = s.indexOf("(", p); }
       else if (c === "(") {
-        const a = pts[pts.length - 1], e = close(s, p); let q = point(s.slice(p + 1, e - 1)); if (!q || (rel && (!a || a.auto))) throw new Error("σημείο"); p = e;
+        const a = pts[pts.length - 1], e = close(s, p); let q = point(s.slice(p + 1, e - 1)); if (!q || (rel && !a)) throw new Error("σημείο"); p = e;
         if (rel) { q = { x: a.x + q.x, y: a.y + q.y }; rel = false; }
         if (a && op === "|-") pts.push({ x: a.x, y: q.y }); if (a && op === "-|") pts.push({ x: q.x, y: a.y });
         pts.push(q); if (wait.length) flush();
@@ -348,9 +348,13 @@ function check(src, base) {
   if (!flow) apart();
   // Χωριστά δέντρα ή γράφοι στην ίδια εικόνα: καθαρό κενό ανάμεσά τους και γράμμα στο ύψος της ρίζας.
   function apart() {
+    // Γράμμα σχήματος: στιλ glab ή «α.», «β)». Η ετικέτα κορυφής ή ακμής («Α») δεν είναι.
+    const mid = (l) => ({ x: (l.x0 + l.x1) / 2, y: (l.y0 + l.y1) / 2 }), letters = labels.filter((l) => l.free && (l.glab ? /^\(?\p{L}[.)]?$/u : /^\(?\p{L}[.)]$/u).test(l.t));
+    // Κορυφή χωρίς ακμές είναι χωριστό σχήμα μόνο όταν έχει δικό της γράμμα. Αλλιώς μπορεί να ανήκει σε μη συνεκτικό γράφο.
+    const lettered = (n) => letters.some((l) => { const p = mid(l), row = shapes.filter((q) => q.x > p.x && Math.abs(q.y - p.y) < 0.6).sort((q, r) => q.x - r.x); return row[0] === n; });
     const root = new Map(shapes.map((n) => [n, n])), find = (n) => (root.get(n) === n ? n : find(root.get(n)));
     for (const a of [...arrows, ...lines]) { const p = a.pts[0].n, q = a.pts[a.pts.length - 1].n; if (root.has(p) && root.has(q)) root.set(find(p), find(q)); }
-    const parts = [...new Set(shapes.map(find))].map((r) => shapes.filter((n) => find(n) === r)).filter((g) => g.length > 1).map((g) => ({
+    const parts = [...new Set(shapes.map(find))].map((r) => shapes.filter((n) => find(n) === r)).filter((g) => g.length > 1 || lettered(g[0])).map((g) => ({
       top: g.reduce((a, b) => (b.y > a.y + E ? b : a)), x0: Math.min(...g.map((n) => n.x - n.w / 2)), x1: Math.max(...g.map((n) => n.x + n.w / 2)), y0: Math.min(...g.map((n) => n.y - n.h / 2)), y1: Math.max(...g.map((n) => n.y + n.h / 2)) }));
     if (parts.length < 2) return;
     parts.forEach((a, i) => parts.slice(0, i).forEach((b) => {
@@ -359,8 +363,8 @@ function check(src, base) {
       const who = `τα σχήματα με κορυφή «${b.top.t}» και «${a.top.t}»`;
       bad.add(dy > 0 && dx <= 0 ? `${who} απέχουν κατακόρυφα ${nice(dy)} cm και μοιάζουν ένα. Κατέβασε το δεύτερο, ώστε να μείνουν τουλάχιστον 2,5 cm` : `${who} απέχουν οριζόντια ${nice(dx)} cm και μοιάζουν ένα. Άφησε τουλάχιστον 1,3 cm`);
     }));
-    for (const l of labels) if (/^\(?\p{L}[.)]?$/u.test(l.t)) {
-      const x = (l.x0 + l.x1) / 2, y = (l.y0 + l.y1) / 2, near = parts.filter((p) => p.top.x > x).sort((p, q) => Math.hypot(p.top.x - x, p.top.y - y) - Math.hypot(q.top.x - x, q.top.y - y))[0];
+    for (const l of letters) {
+      const { x, y } = mid(l), near = parts.filter((p) => p.top.x > x).sort((p, q) => Math.hypot(p.top.x - x, p.top.y - y) - Math.hypot(q.top.x - x, q.top.y - y))[0];
       if (near && Math.abs(near.top.y - y) > 0.15) bad.add(`το γράμμα «${l.t}» δεν είναι στο ύψος της ρίζας «${near.top.t}». Βάλε το στο y = ${+near.top.y.toFixed(2)}`);
     }
   }
@@ -405,6 +409,14 @@ function check(src, base) {
     if (Math.abs(h.a.y - h.b.y) < E && Math.abs(v.a.x - v.b.x) < E && mix(h.a.x, h.b.x, v.a.x) && mix(v.a.y, v.b.y, h.a.y)) bad.add(`δύο δείκτες διασταυρώνονται στο (${nice(v.a.x)}, ${h.a.y.toFixed(2).replace(".", ",")}). Άλλαξε τις κατακόρυφες λωρίδες: όταν ο επόμενος κόμβος είναι χαμηλότερα, το next πάει δεξιά και το prev αριστερά, αλλιώς αντίστροφα`);
     else if (Math.abs(v.a.x - v.b.x) < E && Math.abs(h.a.x - h.b.x) < E && Math.abs(v.a.x - h.a.x) < 0.1 && Math.min(Math.max(v.a.y, v.b.y), Math.max(h.a.y, h.b.y)) - Math.max(Math.min(v.a.y, v.b.y), Math.min(h.a.y, h.b.y)) > E) bad.add(`δύο δείκτες πέφτουν στην ίδια κατακόρυφη λωρίδα, x = ${v.a.x.toFixed(2).replace(".", ",")}`);
   }));
+  // Στη ροή καμία γραμμή δεν κόβει άλλη και δύο γραμμές δεν πέφτουν η μία πάνω στην άλλη. Βέλος που καταλήγει σε άλλη γραμμή (Τ) επιτρέπεται, και βέλος που ξεκινά πάνω στη γραμμή ΤΕΛΟΣ_ΑΝ.
+  if (shapes.some((n) => ["term", "io", "cond"].includes(n.k))) segs.forEach((s, x) => segs.slice(0, x).forEach((q) => {
+    if (s.of === q.of || s.of.ptr || q.of.ptr || s.of.white || q.of.white) return;
+    const flat = (g) => Math.abs(g.a.y - g.b.y) < E, up = (g) => Math.abs(g.a.x - g.b.x) < E, who = (g) => `${name(g.of.pts[0])} → ${name(g.of.pts[g.of.pts.length - 1])}`;
+    const [h, v] = flat(s) ? [s, q] : [q, s], within = (u, w, t) => t > Math.min(u, w) + E && t < Math.max(u, w) - E, both = (k) => Math.min(Math.max(s.a[k], s.b[k]), Math.max(q.a[k], q.b[k])) - Math.max(Math.min(s.a[k], s.b[k]), Math.min(q.a[k], q.b[k]));
+    if (flat(h) && up(v) && !up(h) && !flat(v) && within(h.a.x, h.b.x, v.a.x) && within(v.a.y, v.b.y, h.a.y)) bad.add(`οι γραμμές ${who(q)} και ${who(s)} διασταυρώνονται στο (${+v.a.x.toFixed(2)}, ${+h.a.y.toFixed(2)}). Δώσε σε κάθε επιστροφή και έξοδο δική της λωρίδα`);
+    else if (![s, q].some((g) => lines.includes(g.of)) && (flat(s) && flat(q) && Math.abs(s.a.y - q.a.y) < E && both("x") > 0.1 || up(s) && up(q) && Math.abs(s.a.x - q.a.x) < E && both("y") > 0.1)) bad.add(`οι γραμμές ${who(q)} και ${who(s)} πέφτουν η μία πάνω στην άλλη. Δώσε σε καθεμία δική της λωρίδα`);
+  }));
   const inside = (n, x, y, m = 0) => {
     if (n.k === "io") return Math.abs(y - n.y) < n.h / 2 + m && Math.abs(x - n.x - 0.364 * (y - n.y)) < n.w / 2 - 0.182 * n.h + m;
     const a = Math.abs(x - n.x) / (n.w / 2 + m), b = Math.abs(y - n.y) / (n.h / 2 + m); return n.k === "cond" ? a + b < 1 : n.k === "circle" || n.k === "term" ? a * a + b * b < 1 : a < 1 && b < 1;
@@ -445,7 +457,7 @@ if (!pics.length) { process.stdout.write("Δεν βρέθηκε tikzpicture στ
 let wrong = 0;
 pics.forEach((p, i) => {
   const r = check(p, base), t = pics.length > 1 ? `Διάγραμμα ${i + 1}: ` : "";
-  if (r.bad.length) wrong++;
-  process.stdout.write(`${t}${r.bad.length ? "ΘΕΛΕΙ ΔΙΟΡΘΩΣΗ" : "ΣΩΣΤΟ"} (σχήματα ${r.shapes}, βέλη ${r.arrows})\n` + r.bad.map((b) => `  - ${b}.\n`).join("") + r.skipped.map((b) => `  Δεν ελέγχθηκε: ${b}\n`).join(""));
+  if (r.bad.length || r.skipped.length) wrong++;
+  process.stdout.write(`${t}${r.bad.length ? "ΘΕΛΕΙ ΔΙΟΡΘΩΣΗ" : r.skipped.length ? "ΔΕΝ ΕΛΕΓΧΘΗΚΕ ΟΛΟΚΛΗΡΟ" : "ΣΩΣΤΟ"} (σχήματα ${r.shapes}, βέλη ${r.arrows})\n` + r.bad.map((b) => `  - ${b}.\n`).join("") + r.skipped.map((b) => `  Δεν ελέγχθηκε: ${b}\n`).join(""));
 });
 process.exit(wrong ? 1 : 0);
