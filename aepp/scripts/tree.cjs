@@ -156,10 +156,10 @@ fs.writeFileSync(opt.out + ".tex", T.join("\n"));
 
 /* ---------- Αναφορά ---------- */
 trees.forEach((t, i) => {
-  const say = (n) => (n ? (n.t || '""') + (n.kids.length ? `(${n.kids.map(say).join(", ")})` : "") : "-");
+  const say = (n) => (n ? (!n.t || n.t === "-" || /[(),]|^~/.test(n.t) ? `"${n.t}"` : n.t) + (n.kids.length ? `(${n.kids.map(say).join(", ")})` : "") : "-");
   process.stdout.write(`  ${t.label || i + 1 + "ο"}  ${say(t.root)}\n`);
 });
 const c = spawnSync(process.execPath, [path.join(__dirname, "tikz-check.cjs"), opt.out + ".tex"], { encoding: "utf8" });
 process.stdout.write(`\nΓράφτηκαν: ${path.basename(opt.out)}.svg, ${path.basename(opt.out)}.tex\nΈλεγχος διάταξης: ${c.stdout || c.stderr || "δεν έτρεξε\n"}`);
 if (WIDE > 17) process.stdout.write(`Το σχήμα έχει πλάτος ${WIDE.toFixed(1).replace(".", ",")} cm. Για σελίδα Α4 ${opt.row > 1 && trees.length > 1 ? "βάλε --per-row 1 ή μίκρυνέ το" : "μίκρυνέ το"} με \\resizebox.\n`);
-process.exit(c.status ? 1 : 0);
+process.exit(c.status === 0 ? 0 : 1); // null: ο έλεγχος δεν έτρεξε

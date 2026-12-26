@@ -40,6 +40,9 @@ const read = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } cat
 const mine = o.file || "etiketes-mou.json", own = fs.existsSync(mine) ? read(mine) : {};
 const list = read(path.join(__dirname, "../assets/etiketes.json")), byId = new Map();
 for (const k of kinds) { own[k] = own[k] || []; for (const t of own[k]) { const i = list[k].findIndex((x) => x.id === t.id); if (i < 0) list[k].push(t); else list[k][i] = t; } for (const t of list[k]) { t.kind = k; byId.set(t.id, t); } }
+// Αν ο κατάλογος συγχωνεύει ανάποδα από το δικό σου αρχείο, ισχύει το δικό σου: η ετικέτα που κράτησες μένει σε χρήση.
+const owned = new Set(kinds.flatMap((k) => own[k].map((t) => t.id)));
+for (const id of owned) for (let t = byId.get(byId.get(id).merged_into), n = 0; t && t.merged_into && n < 9; n++, t = byId.get(t.merged_into)) if (t.merged_into === id && !owned.has(t.id)) { delete t.merged_into; t.status = "active"; }
 const all = kinds.flatMap((k) => list[k]);
 // Όνομα ή παλιό όνομα → ετικέτα. Προηγούνται όσες είναι σε χρήση, και ακολουθούνται οι συγχωνεύσεις.
 function resolve(name, kind) {
