@@ -89,8 +89,10 @@ if (mode === "--add") {
 }
 if (mode === "--approve" || mode === "--deprecate") {
   if (args.length !== 1) fail(`Χρήση: ${mode} "Όνομα"`);
-  // Πρώτα η ετικέτα με αυτό ακριβώς το όνομα, ακόμη κι αν έχει αποσυρθεί: αλλιώς θα άλλαζε εκείνη που πήρε τη θέση της.
-  const named = all.filter((x) => x.id === args[0] || key(x.name) === key(args[0])), t = named.find((x) => x.status !== "deprecated") || named[0] || must(args[0]);
+  // Μόνο με το επίσημο όνομα ή το id: ένα παλιό όνομα μπορεί να οδηγεί σε ετικέτα που πήρε τη θέση άλλης και να άλλαζε εκείνη.
+  const named = all.filter((x) => x.id === args[0] || key(x.name) === key(args[0])), live = named.filter((x) => x.status !== "deprecated"), t = live[0] || named[0];
+  if (!t) fail(`το «${args[0]}» δεν είναι επίσημο όνομα. Είναι άλλο όνομα της «${must(args[0]).name}»: αν εννοείς αυτήν, γράψε το επίσημο.`, 1);
+  if (live.length > 1) fail(`το «${args[0]}» υπάρχει δύο φορές. Γράψε το id: ${live.map((x) => x.id).join(" ή ")}.`, 1);
   if (mode === "--approve") { if (t.status !== "proposed") fail(`η «${t.name}» δεν είναι πρόταση (${t.status}).`, 1); save({ ...t, status: "active", approved: today() }, `Εγκρίθηκε: ${t.name}`); }
   const into = o.into && must(o.into); if (into && (into.id === t.id || into.status === "deprecated")) fail("Η --into πρέπει να είναι άλλη ετικέτα, σε χρήση.", 1);
   if (t.status === "deprecated") fail(`η «${t.name}» έχει ήδη αποσυρθεί.`, 1);
@@ -109,7 +111,7 @@ for (const f of args) {
   const tags = (l, i) => {
     const m = l.match(/^[\s>*_-]*(Κατηγορίες|Τεχνικές)[*_]*:[*_]*\s*(.+)$/); if (m) { cols = null; return [[m[1], m[2]]]; }
     if (!l.includes("|")) { cols = null; return []; }
-    if (rule(L[i + 1])) { cols = cellsOf(l).map((c) => c.replace(/[*_]/g, "")); return []; }
+    if (!cols && rule(L[i + 1])) { cols = cellsOf(l).map((c) => c.replace(/[*_]/g, "")); return []; }
     return !cols ? [] : cellsOf(l).map((c, j) => [cols[j], c]).filter(([k, c]) => Object.values(KINDS).includes(k) && !/^[\s:–—-]*$/.test(c));
   };
   L.forEach((l, i) => { for (const [head, text] of tags(l, i)) {
