@@ -170,7 +170,7 @@ function check(src, base) {
       const mx = /west/.test(an) ? (b.x1 - b.x0) / 2 : /east/.test(an) ? (b.x0 - b.x1) / 2 : 0, my = /base|south/.test(an) ? (b.y1 - b.y0) / 2 : /north/.test(an) ? (b.y0 - b.y1) / 2 : 0;
       labels.push({ ...b, glab: o.includes("glab"), free: true, x0: b.x0 + mx, x1: b.x1 + mx, y0: b.y0 + my, y1: b.y1 + my });
     }
-    if (k === "io" && /\\\\/.test(text)) bad.add(`το κείμενο «${n.t}» σπάει σε γραμμές. Στο παραλληλόγραμμο μένει σε μία`);
+    if (k === "io" && n.rows.filter(Boolean).length > 1) n.single = sized(k, f, n.t).w; // πλάτος αν έμενε σε μία γραμμή
     // Χωρίς trapezium stretches το σχήμα πλαταίνει για να φτάσει το minimum height, και πέφτει πάνω στις διπλανές γραμμές.
     if (k === "io" && n.w - sized(k, [...f, "trapezium stretches=true"], text || "").w > 0.5) wideIo.push(n.t);
   }
@@ -279,6 +279,9 @@ function check(src, base) {
   }
 
   /* Κανόνες */
+  // Το κείμενο του io σπάει μόνο σε παράλληλους κλάδους, όταν σε μία γραμμή κάποιο σχήμα θα έπεφτε πάνω σε διπλανό ή θα έβγαινε πολύ μακρύ. Τότε σπάνε όσα χρειάζεται.
+  const wide1 = (n) => n.single || n.w, broken = shapes.filter((n) => n.single), side = (a, b) => b !== a && Math.abs(a.x - b.x) > 0.5;
+  if (broken.length && !broken.some((a) => shapes.some((b) => side(a, b) && (b.k === "io" && a.single > 4.5 || Math.abs(a.y - b.y) < (a.h + b.h) / 2 && Math.abs(a.x - b.x) < (a.single + wide1(b)) / 2 + 0.5)))) for (const n of broken) bad.add(`το κείμενο «${n.t}» σπάει σε γραμμές χωρίς λόγο. Στο παραλληλόγραμμο μένει σε μία, εκτός αν πέφτει πάνω σε διπλανό σχήμα`);
   if (wideIo.length) bad.add(`το παραλληλόγραμμο ${wideIo.map((t) => `«${t}»`).join(", ")} βγαίνει πολύ πιο πλατύ από το κείμενο. Πρόσθεσε trapezium stretches=true στο στιλ io, ή πάρε το στιλ από το aepp-flow.sty`);
   // Τελείες στις λίστες: μόνη της είναι NULL, αλλιώς ανήκει στον δείκτη που ξεκινά από το κελί.
   for (const d of dots) {
@@ -499,7 +502,7 @@ function check(src, base) {
       if (hit(NEAR) && !hit(-E)) bad.add(`η γραμμή ${name(s.a)} → ${name(s.b)} περνά ξυστά από το «${n.t}». Βάλε τη λωρίδα πιο έξω, τουλάχιστον 0,5 cm από την άκρη του`);
     }
   }
-  shapes.forEach((a, x) => shapes.slice(0, x).forEach((b) => { if (pair.get(a) === b || pair.get(b) === a || (pair.has(a) && pair.get(a) === pair.get(b))) return; for (let t = 0; t <= 20; t++) if (inside(a, b.x + ((a.x - b.x) * t) / 20, b.y + ((a.y - b.y) * t) / 20) && inside(b, b.x + ((a.x - b.x) * t) / 20, b.y + ((a.y - b.y) * t) / 20)) { bad.add(`τα σχήματα «${b.t}» και «${a.t}» επικαλύπτονται`); break; } }));
+  shapes.forEach((a, x) => shapes.slice(0, x).forEach((b) => { if (pair.get(a) === b || pair.get(b) === a || (pair.has(a) && pair.get(a) === pair.get(b))) return; for (let t = 0; t <= 20; t++) if (inside(a, b.x + ((a.x - b.x) * t) / 20, b.y + ((a.y - b.y) * t) / 20) && inside(b, b.x + ((a.x - b.x) * t) / 20, b.y + ((a.y - b.y) * t) / 20)) { bad.add(`τα σχήματα «${b.t}» και «${a.t}» επικαλύπτονται${[a, b].some((n) => n.k === "io" && !n.single) && Math.abs(a.x - b.x) > 0.5 ? ". Σπάσε το κείμενο στα παραλληλόγραμμα: ΓΡΑΨΕ\\\\\"ΜΗΝΥΜΑ\", ή απομάκρυνέ τα" : ""}`); break; } }));
   labels.forEach((l, x) => {
     const hit = (n) => { for (let u = 0; u <= 8; u++) for (let v = 0; v <= 4; v++) if (inside(n, l.x0 + ((l.x1 - l.x0) * u) / 8, l.y0 + ((l.y1 - l.y0) * v) / 4)) return true; return false; };
     for (const n of shapes) if (hit(n)) bad.add(`η ετικέτα «${l.t}» ακουμπά το σχήμα «${n.t}»`);

@@ -7,6 +7,7 @@
  *   --unit ΟΝΟΜΑ      διάγραμμα υποπρογράμματος αντί για το κύριο πρόγραμμα
  *   --blank 3,5       κενά (1), (2)... στα σχήματα 3 και 5, για ασκήσεις συμπλήρωσης
  *   --print ΛΕΞΗ      λέξη για το ΓΡΑΨΕ (προεπιλογή Εμφάνισε)
+ *   --wrap            τα μηνύματα παράλληλων κλάδων σπάνε σε γραμμές, όταν κάποιο είναι πολύ μακρύ
  *
  * Η διάταξη υπολογίζεται εδώ. Στο τέλος ελέγχεται ότι καμία γραμμή δεν κόβει σχήμα ή άλλη γραμμή,
  * ότι οι ετικέτες ΑΛΗΘΗΣ, ΨΕΥΔΗΣ δεν ακουμπούν τίποτα, ότι οι συνθήκες δεν ακουμπούν τον ρόμβο
@@ -24,11 +25,12 @@ for (let i = 0; i < argv.length; i++) {
   if (a === "-o") opt.out = argv[++i];
   else if (a === "--unit") opt.unit = argv[++i];
   else if (a === "--print") opt.print = argv[++i];
+  else if (a === "--wrap") opt.wrap = true;
   else if (a === "--blank") opt.blank = (argv[++i] || "").split(",").map(Number);
   else if (a.startsWith("-")) fail("Άγνωστη παράμετρος " + a, 2);
   else opt.file = a;
 }
-if (!opt.file) fail("Δεν δόθηκε αρχείο. Χρήση: node flow.cjs prog.glo -o όνομα [--unit Χ] [--blank 3,5] [--print Εκτύπωσε]", 2);
+if (!opt.file) fail("Δεν δόθηκε αρχείο. Χρήση: node flow.cjs prog.glo -o όνομα [--unit Χ] [--blank 3,5] [--print Εκτύπωσε] [--wrap]", 2);
 opt.out = (opt.out || opt.file).replace(/\.(svg|tex|glo|txt)$/, "");
 
 /* ---------- Ανάλυση κώδικα ---------- */
@@ -157,10 +159,15 @@ function wrapCond(s, max) {
   for (const p of parts.map((x) => x.join(" "))) { const j = out.length ? out[out.length - 1] + " " + p : p; if (out.length && tw(j) <= max) out[out.length - 1] = j; else out.push(...wrap(p, max + 1)); }
   return out;
 }
+// Με --wrap: η λέξη Διάβασε ή Εμφάνισε στην πρώτη γραμμή και το μήνυμα από κάτω, σπασμένο στα κενά.
+function wrapIo(s) {
+  const [cmd, ...rest] = s.split(" "); if (!rest.length || tw(s) <= 2.6) return [s];
+  return rest.reduce((a, t) => { const l = a.length - 1; if (l && tw(a[l] + " " + t) <= 3.2) a[l] += " " + t; else a.push(t); return a; }, [cmd]);
+}
 const nodes = [], edges = [], bars = [], merges = [];
-function shape(k, s) {
-  // Τα Διάβασε, Εμφάνισε μένουν πάντα σε μία γραμμή, ώστε το παραλληλόγραμμο να μένει χαμηλό.
-  const lines = k === "cond" ? wrapCond(s, 4.2) : k === "io" ? [s] : wrap(s, 6.2), w = Math.max(...lines.map(tw)), h = lines.length * LH;
+function shape(k, s, broken) {
+  // Τα Διάβασε, Εμφάνισε μένουν σε μία γραμμή, ώστε το παραλληλόγραμμο να μένει χαμηλό. broken: εξαίρεση για παράλληλους κλάδους με --wrap.
+  const lines = k === "cond" ? wrapCond(s, 4.2) : k === "io" ? (broken ? wrapIo(s) : [s]) : wrap(s, 6.2), w = Math.max(...lines.map(tw)), h = lines.length * LH;
   if (k === "cond") {
     // Λόγος πλευρών 2:1. Κάθε γραμμή κειμένου μένει τουλάχιστον CLEAR μέσα από τις πλευρές.
     // Το TikZ χωρά στον ρόμβο όλο το ορθογώνιο του κειμένου (BOX: τα περιθώριά του), αλλιώς τον μεγαλώνει μόνο του.
@@ -181,12 +188,16 @@ const STEP = 1, DROP = 1.6;
 const GAP = 1, TIP = 0.28, SHAFT = 0.7, JOIN = 1.1, OVER = 0.3, LANE = 1.2, LBL = 2, r = (v) => Math.round(v * 100) / 100;
 // Τα κενά ορίζονται με τη σειρά που εμφανίζονται τα σχήματα στον κώδικα.
 let counter = 1; // το 1 είναι η Αρχή
-function prep(list) {
+// Με --wrap σπάνε μόνο τα μηνύματα μιας επιλογής που έχει παράλληλες εξόδους και τουλάχιστον ένα πολύ μακρύ. Τότε σπάνε όλα της, για να μοιάζουν.
+const arms = (b) => [b.yes, b.no, b.b].filter(Boolean), io = (list) => list.flatMap((q) => (q.k === "io" ? [q] : arms(q).flatMap(io)));
+const ioArms = (list) => (list.some((q) => q.k === "io") ? 1 : 0) + list.reduce((a, q) => a + arms(q).reduce((c, arm) => c + ioArms(arm), 0), 0);
+const crowded = (b) => ioArms(b.yes) + ioArms(b.no) > 1 && io([b]).some((q) => shape("io", q.s).w > 4.6);
+function prep(list, broken = false) {
   for (const b of list) {
-    const mk = (k, s) => { counter++; const i = opt.blank.indexOf(counter); const sh = shape(k, i < 0 ? s : `(${i + 1})`); sh.id = counter; sh.full = s; return sh; };
-    if (b.k === "until") { prep(b.b); b.sh = mk("cond", pretty(b.c)); }
-    else if (b.k === "while") { b.sh = mk("cond", pretty(b.c)); prep(b.b); }
-    else if (b.k === "if") { b.sh = mk("cond", pretty(b.c)); prep(b.yes); prep(b.no); }
+    const mk = (k, s) => { counter++; const i = opt.blank.indexOf(counter); const sh = shape(k, i < 0 ? s : `(${i + 1})`, broken); sh.id = counter; sh.full = s; return sh; };
+    if (b.k === "until") { prep(b.b, broken); b.sh = mk("cond", pretty(b.c)); }
+    else if (b.k === "while") { b.sh = mk("cond", pretty(b.c)); prep(b.b, broken); }
+    else if (b.k === "if") { b.sh = mk("cond", pretty(b.c)); const on = broken || (!!opt.wrap && crowded(b)); prep(b.yes, on); prep(b.no, on); }
     else b.sh = mk(b.k, b.s);
   }
 }
