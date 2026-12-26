@@ -65,7 +65,9 @@ function sized(kind, opts, text) {
   const r = rows(text), sep = cm(get(opts, "inner sep")) || 0.106, sx = cm(get(opts, "inner xsep")) || sep, sy = cm(get(opts, "inner ysep")) || sep;
   if (r.length > 1 && !r[r.length - 1]) r.pop(); // το κενό μετά το τελευταίο \\\\
   const extra = [...text.matchAll(/\\\\\[([^\]]*)\]/g)].reduce((a, m) => a + (cm(m[1]) || 0), 0), wide = cm(get(opts, "text width"));
-  const w = (text.trim() ? (wide || Math.max(...r.map(tw))) : 0) + 2 * sx, h = (text.trim() ? 0.28 + (r.length - 1) * 0.42 + extra : 0) + 2 * sy;
+  // Με text width το κείμενο αναδιπλώνεται στα κενά.
+  const n = !wide ? r.length : r.reduce((a, t) => { let k = 1, x = 0; for (const v of t.split(" ")) { const l = tw(v); if (x && x + 0.1 + l > wide) { k++; x = l; } else x += (x ? 0.1 : 0) + l; } return a + k; }, 0);
+  const w = (text.trim() ? (wide || Math.max(...r.map(tw))) : 0) + 2 * sx, h = (text.trim() ? 0.28 + (n - 1) * 0.42 + extra : 0) + 2 * sy;
   const mw = cm(get(opts, "minimum width")) || cm(get(opts, "minimum size")) || 0, mh = cm(get(opts, "minimum height")) || cm(get(opts, "minimum size")) || 0;
   if (kind === "cond") { const a = +(get(opts, "aspect") || 1), H = Math.max(w / a + h, mh, mw / a); return { w: a * H, h: H }; }
   if (kind === "term") return { w: Math.max(w * Math.SQRT2, mw), h: Math.max(h * Math.SQRT2, mh) };
@@ -73,7 +75,7 @@ function sized(kind, opts, text) {
   const H = Math.max(h, mh);
   if (kind === "io") {
     // Χωρίς trapezium stretches το TikZ μεγαλώνει αναλογικά πλάτος και ύψος.
-    const k = opts.some((o) => /^trapezium stretches(=true)?$/.test(o)), base = w + 0.728 * h;
+    const k = !/^$|=\s*false$/.test(opts.filter((o) => /^trapezium stretches\s*(=|$)/.test(o)).pop() || ""), base = w + 0.728 * h;
     return { w: k ? Math.max(w + 0.728 * H, mw) : Math.max(base * Math.max(1, mh / h), mw), h: k ? H : Math.max(h * Math.max(1, mw / base), H) };
   }
   return { w: Math.max(w, mw), h: H };
@@ -94,7 +96,8 @@ function check(src, base) {
     if (n.k === "circle" || n.k === "term") return 1 / Math.hypot(a / W, b / H);
     return Math.min(a ? W / a : Infinity, b ? H / b : Infinity);
   };
-  const name = (p) => (p.n ? `«${p.n.t}»` : `(${+p.x.toFixed(2)}, ${+p.y.toFixed(2)})`);
+  const owner = new Map(); // κουτί κλάσης → τίτλος, για να ονομάζουν τα μηνύματα την κλάση
+  const name = (p) => (p.n ? `«${(owner.get(p.n) || p.n).t}»` : `(${+p.x.toFixed(2)}, ${+p.y.toFixed(2)})`);
   const nice = (v) => Math.max(0, v).toFixed(2).replace(".", ",");
   const DIR = { north: [0, 1], south: [0, -1], east: [1, 0], west: [-1, 0] };
   function point(t) { // {x, y, n, side} ή null
@@ -152,7 +155,7 @@ function check(src, base) {
     if (k === "dnode") text = text || "";
     const sz = f.includes("coordinate") ? { w: 0, h: 0 } : sized(k, f, text || ""), pos = at || relative(o, sz) || (o.some((x) => /\bof\b/.test(x)) ? null : { x: 0, y: 0 });
     if (!pos) throw new Error("θέση");
-    for (const x of o) { const m = x.match(/^([xy])shift\s*=\s*(.+)$/); if (!m) continue; const v = cm(m[2]); if (isNaN(v)) throw new Error("μετατόπιση"); pos[m[1]] += v; }
+    for (const x of f) { const m = x.match(/^([xy])shift\s*=\s*(.+)$/); if (!m) continue; const v = cm(m[2]); if (isNaN(v)) throw new Error("μετατόπιση"); pos[m[1]] += v; }
     if (f.includes("coordinate")) { if (name) nodes[name] = { x: pos.x, y: pos.y }; return; }
     const n = { ...sz, k, x: pos.x, y: pos.y, t: (k === "dnode" ? cellText(text) : rows(text || "").join(" ").trim()) || name, rows: rows(text || ""), box: k === "dnode" ? cell(text).match(MB) : null, val: k === "dnode" ? cellText(text) : "", around: k === "dnode" && cell(text).replace(MB, "").replace(/\\(?:bfseries|mdseries|itshape|normalsize|small|footnotesize)\b|[{}\s]/g, "") !== "", // κάτι δίπλα στο κουτί μετακινεί την τιμή
       typed: k === "dnode" && /[·•∙]|\\cdot|\\bullet/.test(text.replace(cell(text), "")), left: f.includes("align=left"), drawn: f.filter((x) => /^draw\b/.test(x) && !/^draw opacity/.test(x)).some((x, i, l) => i === l.length - 1 && !/none/.test(x)), wide: cm(get(f, "text width")) || 0, thin: /^(?!.*bf)/.test(get(f, "font") || "bf") ? 0.9 : 1 };
@@ -348,23 +351,32 @@ function check(src, base) {
     const z = a.pts[a.pts.length - 1], c = z.n || [...classes].find((n) => { const x = Math.abs(z.x - n.x) - n.w / 2, y = Math.abs(z.y - n.y) - n.h / 2; return Math.max(x, y) < E && Math.max(x, y) > -E; });
     if (classes.has(c) && !a.white) bad.add(`το βέλος προς την κλάση «${(pair.get(c) || c).t}» δεν είναι το μεγάλο λευκό. Σχεδίασέ το με inheritArr`);
   }
+  for (const [b, a] of pair) owner.set(b, a);
+  // Χωριστές κλάσεις: κενό ανάμεσά τους, μετρημένο σε όλη την κλάση και όχι σε κάθε κουτί.
+  const titles = [...new Set(pair.values())], whole = titles.map((a) => { const g = [a, ...[...pair].filter(([, v]) => v === a).map(([b]) => b)]; return { t: a.t, x0: Math.min(...g.map((n) => n.x - n.w / 2)), x1: Math.max(...g.map((n) => n.x + n.w / 2)), y0: Math.min(...g.map((n) => n.y - n.h / 2)), y1: Math.max(...g.map((n) => n.y + n.h / 2)) }; });
+  whole.forEach((a, i) => whole.slice(0, i).forEach((b) => {
+    const gap = Math.max(a.x0 - b.x1, b.x0 - a.x1, a.y0 - b.y1, b.y0 - a.y1);
+    if (gap < 0.45) bad.add(gap < 0 ? `οι κλάσεις «${b.t}» και «${a.t}» πέφτουν η μία πάνω στην άλλη. Απομάκρυνέ τες, ώστε να μείνει κενό τουλάχιστον 0,5 cm` : `οι κλάσεις «${b.t}» και «${a.t}» απέχουν μόνο ${nice(gap)} cm. Άφησε τουλάχιστον 0,5 cm`);
+  }));
+  for (const a of titles) if (a.wide && a.rows.some((t) => t.split(" ").some((v) => tw(v) > a.wide))) bad.add(`στην κλάση «${a.t}» ο τίτλος δεν χωρά στο πλάτος. Μεγάλωσε το clsWidth`);
   const flow = shapes.some((n) => n.k !== "circle"), segs = [];
   if (!flow) apart();
   // Χωριστά δέντρα ή γράφοι στην ίδια εικόνα: καθαρό κενό ανάμεσά τους και γράμμα στο ύψος της ρίζας.
   function apart() {
-    // Γράμμα σχήματος: στιλ glab ή «α.», «β)». Η ετικέτα κορυφής ή ακμής («Α») δεν είναι.
-    const mid = (l) => ({ x: (l.x0 + l.x1) / 2, y: (l.y0 + l.y1) / 2 }), letters = labels.filter((l) => l.free && (l.glab ? /^\(?\p{L}[.)]?$/u : /^\(?\p{L}[.)]$/u).test(l.t));
+    // Γράμμα ή αριθμός σχήματος: στιλ glab ή «α.», «β)», «1)». Η ετικέτα κορυφής ή ακμής («Α») δεν είναι.
+    const mid = (l) => ({ x: (l.x0 + l.x1) / 2, y: (l.y0 + l.y1) / 2 }), letters = labels.filter((l) => l.free && (l.glab ? /^\(?(\p{L}|\d+)[.)]?$/u : /^\(?(\p{L}|\d+)[.)]$/u).test(l.t));
     // Κορυφή χωρίς ακμές είναι χωριστό σχήμα μόνο όταν έχει δικό της γράμμα. Αλλιώς μπορεί να ανήκει σε μη συνεκτικό γράφο.
     const lettered = (n) => letters.some((l) => { const p = mid(l), row = shapes.filter((q) => q.x > p.x && Math.abs(q.y - p.y) < 0.6).sort((q, r) => q.x - r.x); return row[0] === n; });
     const root = new Map(shapes.map((n) => [n, n])), find = (n) => (root.get(n) === n ? n : find(root.get(n)));
     for (const a of [...arrows, ...lines]) { const p = a.pts[0].n, q = a.pts[a.pts.length - 1].n; if (root.has(p) && root.has(q)) root.set(find(p), find(q)); }
     const parts = [...new Set(shapes.map(find))].map((r) => shapes.filter((n) => find(n) === r)).filter((g) => g.length > 1 || lettered(g[0])).map((g) => ({
-      top: g.reduce((a, b) => (b.y > a.y + E ? b : a)), x0: Math.min(...g.map((n) => n.x - n.w / 2)), x1: Math.max(...g.map((n) => n.x + n.w / 2)), y0: Math.min(...g.map((n) => n.y - n.h / 2)), y1: Math.max(...g.map((n) => n.y + n.h / 2)) }));
-    // Κόμβοι του ίδιου σχήματος: κενό από κύκλο σε κύκλο, ακόμη κι αν έχουν άλλον γονέα. Όσοι συνδέονται κρίνονται από το μήκος του βέλους.
-    const tied = (n, q) => [...arrows, ...lines].some((a) => { const u = a.pts[0].n, v = a.pts[a.pts.length - 1].n; return (u === n && v === q) || (u === q && v === n); });
+      g, top: g.reduce((a, b) => (b.y > a.y + E ? b : a)), x0: Math.min(...g.map((n) => n.x - n.w / 2)), x1: Math.max(...g.map((n) => n.x + n.w / 2)), y0: Math.min(...g.map((n) => n.y - n.h / 2)), y1: Math.max(...g.map((n) => n.y + n.h / 2)) }));
+    // Κόμβοι του ίδιου σχήματος: κενό από κύκλο σε κύκλο, ακόμη κι αν έχουν άλλον γονέα. Όσοι συνδέονται με βέλος κρίνονται από το μήκος του.
+    const alone = (n) => !parts.some((p) => p.g.includes(n)); // κορυφή χωρίς ακμές και χωρίς δικό της γράμμα
+    const tied = (n, q) => arrows.some((a) => { const u = a.pts[0].n, v = a.pts[a.pts.length - 1].n; return (u === n && v === q) || (u === q && v === n); });
     shapes.forEach((n, i) => shapes.slice(0, i).forEach((q) => {
       const gap = Math.hypot(n.x - q.x, n.y - q.y) - (n.w + q.w) / 2;
-      if (find(n) === find(q) && gap > 0 && gap < 0.45 && !tied(n, q)) bad.add(`οι κόμβοι «${q.t}» και «${n.t}» απέχουν μόνο ${nice(gap)} cm. Άφησε τουλάχιστον 0,5 cm από κύκλο σε κύκλο, ανοίγοντας και τους γονείς τους`);
+      if ((find(n) === find(q) || alone(n) || alone(q)) && gap > -E && gap < 0.45 && !tied(n, q)) bad.add(`οι κόμβοι «${q.t}» και «${n.t}» απέχουν μόνο ${nice(gap)} cm. Άφησε τουλάχιστον 0,5 cm από κύκλο σε κύκλο, ανοίγοντας και τους γονείς τους`);
     }));
     if (parts.length < 2) return;
     parts.forEach((a, i) => parts.slice(0, i).forEach((b) => {
@@ -373,10 +385,15 @@ function check(src, base) {
       const who = `τα σχήματα με κορυφή «${b.top.t}» και «${a.top.t}»`;
       bad.add(dy > 0 && dx <= 0 ? `${who} απέχουν κατακόρυφα ${nice(dy)} cm και μοιάζουν ένα. Κατέβασε το δεύτερο, ώστε να μείνουν τουλάχιστον 1,3 cm` : `${who} απέχουν οριζόντια ${nice(dx)} cm και μοιάζουν ένα. Άφησε τουλάχιστον 1,3 cm`);
     }));
-    for (const l of letters) {
+    // Κάθε γράμμα με το δικό του σχήμα: πρώτα όσα είναι ήδη στο ύψος μιας ρίζας, από το κοντινότερο ζευγάρι, και μετά τα υπόλοιπα.
+    const free = new Set(parts), rest = new Set(letters), far = (l, p) => Math.hypot(p.top.x - mid(l).x, p.top.y - mid(l).y);
+    const match = (ok, f) => { for (const [l, p] of letters.flatMap((l) => parts.filter((p) => p.top.x > mid(l).x && ok(l, p)).map((p) => [l, p])).sort((a, b) => far(...a) - far(...b))) if (rest.has(l) && free.has(p)) { rest.delete(l); free.delete(p); f(l, p); } };
+    const low = (l, p) => bad.add(`το γράμμα «${l.t}» δεν είναι στο ύψος της ρίζας «${p.top.t}». Βάλε το στο y = ${+p.top.y.toFixed(2)}`);
+    match((l, p) => Math.abs(p.top.y - mid(l).y) <= 0.15, () => {}); match(() => true, low);
+    for (const l of rest) { // περισσότερα γράμματα από σχήματα
       const { x, y } = mid(l); if (parts.some((p) => p.top.x > x && Math.abs(p.top.y - y) <= 0.15)) continue; // δίπλα σε ρίζα, ακόμη κι αν μια άλλη πέφτει πιο κοντά
       const near = parts.filter((p) => p.top.x > x).sort((p, q) => Math.hypot(p.top.x - x, p.top.y - y) - Math.hypot(q.top.x - x, q.top.y - y))[0];
-      if (near && Math.abs(near.top.y - y) > 0.15) bad.add(`το γράμμα «${l.t}» δεν είναι στο ύψος της ρίζας «${near.top.t}». Βάλε το στο y = ${+near.top.y.toFixed(2)}`);
+      if (near) low(l, near);
     }
   }
   for (const a of [...arrows, ...lines]) for (let j = 1; j < a.pts.length; j++) segs.push({ a: a.pts[j - 1], b: a.pts[j], of: a, last: j === a.pts.length - 1 });
@@ -387,9 +404,10 @@ function check(src, base) {
   for (const a of arrows) {
     const P = a.pts, z = P[P.length - 1], q = P[P.length - 2], s = { a: q, b: z };
     const tip = a.tip || TIP;
-    if (len(s) < MIN - TIP + tip) bad.add(`στο βέλος ${name(P[0])} → ${name(z)} φαίνεται γραμμή μόνο ${nice(len(s) - tip)} cm πριν από την αιχμή. Απομάκρυνε τα σχήματα`);
+    if (len(s) < (a.white ? 0.4 : MIN - TIP) + tip) bad.add(`στο βέλος ${name(P[0])} → ${name(z)} φαίνεται γραμμή μόνο ${nice(len(s) - tip)} cm πριν από την αιχμή. Απομάκρυνε τα σχήματα`);
     if (z.n && z.n.k === "cond" && z.side !== "north") bad.add(`το βέλος ${name(P[0])} → ${name(z)} μπαίνει στον ρόμβο από το πλάι. Κατάληξε στη γραμμή πάνω από τον ρόμβο`);
-    if ((/^(north|south)$/.test(z.side || "") && Math.abs(q.y - z.y) < E) || (/^(east|west)$/.test(z.side || "") && Math.abs(q.x - z.x) < E)) bad.add(`το βέλος ${name(P[0])} → ${name(z)} τρέχει πάνω στην πλευρά του σχήματος. Πήγαινε πρώτα στο x του σχήματος και μετά κατέβα κάθετα`);
+    if (len(s) > E && ((/^(north|south)$/.test(z.side || "") && Math.abs(q.y - z.y) < E) || (/^(east|west)$/.test(z.side || "") && Math.abs(q.x - z.x) < E))) bad.add(`το βέλος ${name(P[0])} → ${name(z)} τρέχει πάνω στην πλευρά του σχήματος. Πήγαινε πρώτα στο x του σχήματος και μετά κατέβα κάθετα`);
+    if (P[0].n && /^(proc|io)$/.test(P[0].n.k) && len({ a: P[0], b: P[1] }) > E && ((/^(north|south)$/.test(P[0].side || "") && Math.abs(P[1].y - P[0].y) < E) || (/^(east|west)$/.test(P[0].side || "") && Math.abs(P[1].x - P[0].x) < E))) bad.add(`το βέλος ${name(P[0])} → ${name(z)} ξεκινά πάνω στην πλευρά του σχήματος. Βγες πρώτα κάθετα από την πλευρά και μετά στρίψε`);
     for (const b of [...arrows, ...lines]) if (b !== a) {
       // Ένα βέλος που συνεχίζει ίσια εκεί όπου τελειώνει άλλο: ήταν ένα και έσπασε.
       const c = b.pts[0], d = b.pts[1], l = len({ a: c, b: d }) || 1;
@@ -435,7 +453,7 @@ function check(src, base) {
   };
   const steps = shapes.some((n) => ["term", "io", "cond"].includes(n.k)), NEAR = 0.3;
   for (const s of segs) {
-    if (flow && Math.abs(s.a.x - s.b.x) > E && Math.abs(s.a.y - s.b.y) > E) bad.add(`λοξή γραμμή ${name(s.a)} → ${name(s.b)}`);
+    if (flow && Math.abs(s.a.x - s.b.x) > E && Math.abs(s.a.y - s.b.y) > E) bad.add(`λοξή γραμμή ${name(s.a)} → ${name(s.b)}${classes.has(s.a.n) && classes.has(s.b.n) ? ". Στη συνεργασία γράψε το τέλος ως (a_attrs.east -| b_attrs.west), για να βγει οριζόντια" : ""}`);
     for (const n of shapes) for (let t = 0; t <= 100; t++) if (inside(n, s.a.x + ((s.b.x - s.a.x) * t) / 100, s.a.y + ((s.b.y - s.a.y) * t) / 100, -E)) { bad.add(`η γραμμή ${name(s.a)} → ${name(s.b)} περνά πάνω από το «${n.t}»`); break; }
     // Γραμμή που δεν ανήκει στο σχήμα μένει και σε απόσταση από αυτό.
     if (steps && !s.of.ptr && !s.of.white) for (const n of shapes) if (s.a.n !== n && s.b.n !== n && ![s.a, s.b].some((p) => inside(n, p.x, p.y, E))) {
@@ -458,7 +476,7 @@ function check(src, base) {
 // Οι έτοιμες εντολές του aepp-flow.sty γράφονται αναλυτικά, ώστε να ελέγχονται και αυτές.
 const A = "\\s*\\{([^{}]*)\\}", expand = (s) => s
   .replace(/\\usetikzlibrary\s*\{[^{}]*\}/g, "")
-  .replace(/clsWidth\s*=\s*([\d.]+)\s*cm/g, (_, w) => `clsTitle/.append style={minimum width=${w}cm}, ` + ["clsAttrs", "clsMeths"].map((k) => `${k}/.append style={minimum width=${w}cm, text width=${w - 0.6}cm}`).join(", "))
+  .replace(/clsWidth\s*=\s*([\d.]+)\s*cm/g, (_, w) => ["clsTitle", "clsAttrs", "clsMeths"].map((k) => `${k}/.append style={minimum width=${w}cm, text width=${w - 0.6}cm}`).join(", "))
   .replace(new RegExp("\\\\ClassBox\\s*\\{([^{}]*)\\}\\s*\\{([^{}]*)\\}" + "\\s*\\{((?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*)\\}".repeat(3) + "\\s*;?", "g"), "\\node[clsTitle] ($1_name) at ($2) {$3}; \\node[clsAttrs] ($1_attrs) at ($1_name.south) {$4}; \\node[clsMeths] ($1_meths) at ($1_attrs.south) {$5}; \\draw ($1_attrs.north west) -- ($1_meths.south west) -- ($1_meths.south east) -- ($1_attrs.north east); \\draw[dashed] ($1_attrs.south west) -- ($1_attrs.south east);")
   .replace(new RegExp("\\\\ListHead" + A.repeat(4) + "\\s*;?", "g"), "\\node[ptrbox] ($1) at ($2) {$3}; \\draw[simpleArr] ($1.east) -- ++(0.6, 0) |- ($$($4.west)+(0, 0.20)$$);")
   .replace(new RegExp("\\\\ListTail" + A.repeat(4) + "\\s*;?", "g"), "\\node[ptrbox] ($1) at ($2) {$3}; \\draw[simpleArr] ($1.west) -- ++(-0.6, 0) |- ($$($4.east)+(0, -0.20)$$);")

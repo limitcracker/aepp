@@ -47,8 +47,8 @@
   % Class diagrams: three boxes glued together (name, properties, methods). \ClassBox draws the outline.
   clsTitle/.style={
     rectangle, draw=black, line width=1.1pt, fill=white,
-    minimum width=4.8cm, minimum height=0.8cm,
-    inner xsep=8pt, align=center, font=\small\bfseries
+    minimum width=4.8cm, text width=4.2cm, minimum height=0.8cm,
+    inner xsep=8pt, inner ysep=5pt, align=center, font=\small\bfseries
   },
   clsAttrs/.style={
     rectangle, draw=none, fill=white,
@@ -64,7 +64,8 @@
   },
   % Width of every class in a diagram: \begin{tikzpicture}[aepp, clsWidth=6.2cm]
   clsWidth/.style={
-    clsTitle/.append style={minimum width=#1},
+    /utils/exec={\def\ClsBoxWidth{#1}},
+    clsTitle/.append style={minimum width=#1, text width=#1-0.6cm},
     clsAttrs/.append style={minimum width=#1, text width=#1-0.6cm},
     clsMeths/.append style={minimum width=#1, text width=#1-0.6cm}
   },
@@ -99,11 +100,24 @@
 % --- Class diagram ---
 % \strut keeps every line equally tall. The dashed line sits exactly between properties and methods, however many there are.
 % Nodes: name_name, name_attrs, name_meths. For an empty part write \strut.
+% A long title wraps. A property or method wider than the box widens all three boxes of the class together.
 % Usage: \ClassBox{name}{x, y}{title}{properties}{methods}
+\newcommand{\ClsBoxWidth}{4.8cm}
+\newlength{\ClsNeed}
+\newlength{\ClsTemp}
+\newcommand{\ClsMeasure}[1]{%
+  \settowidth{\ClsTemp}{\pgfinterruptpicture\normalfont\small\begin{tabular}{@{}l@{}}#1\end{tabular}\endpgfinterruptpicture}%
+  \ifdim\ClsTemp>\ClsNeed \setlength{\ClsNeed}{\ClsTemp}\fi
+}
 \newcommand{\ClassBox}[5]{
+  \setlength{\ClsNeed}{0pt}\ClsMeasure{#4}\ClsMeasure{#5}%
+  \addtolength{\ClsNeed}{0.7cm}%
+  \ifdim\ClsNeed>\dimexpr\ClsBoxWidth\relax \tikzset{clsFit/.style={clsWidth=\the\ClsNeed}}\else \tikzset{clsFit/.style={}}\fi
+  \begin{scope}[clsFit]
   \node[clsTitle] (#1_name)  at (#2) {#3};
   \node[clsAttrs] (#1_attrs) at (#1_name.south) {\strut #4\strut};
   \node[clsMeths] (#1_meths) at (#1_attrs.south) {\strut #5\strut};
   \draw[line width=1.1pt] (#1_attrs.north west) -- (#1_meths.south west) -- (#1_meths.south east) -- (#1_attrs.north east);
   \draw[dashed, line width=0.9pt] (#1_attrs.south west) -- (#1_attrs.south east);
+  \end{scope}
 }
