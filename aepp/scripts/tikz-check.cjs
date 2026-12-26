@@ -81,7 +81,7 @@ function sized(kind, opts, text) {
 
 /* ---------- Έλεγχος ενός tikzpicture ---------- */
 function check(src, base) {
-  const bad = new Set(), skipped = new Set();
+  const bad = new Set(), skipped = new Set(), wideIo = [];
   const st = { ...base }, nodes = {}, shapes = [], labels = [], arrows = [], lines = [], seps = [], dots = []; let nullWord = false;
   let i = src.match(/^\s*/)[0].length, pic = "";
   if (src[i] === "[") { const e = close(src, i); pic = src.slice(i + 1, e - 1); readStyles(pic, st); i = e; }
@@ -152,6 +152,7 @@ function check(src, base) {
     if (k === "dnode") text = text || "";
     const sz = f.includes("coordinate") ? { w: 0, h: 0 } : sized(k, f, text || ""), pos = at || relative(o, sz) || (o.some((x) => /\bof\b/.test(x)) ? null : { x: 0, y: 0 });
     if (!pos) throw new Error("θέση");
+    for (const x of o) { const m = x.match(/^([xy])shift\s*=\s*(.+)$/); if (!m) continue; const v = cm(m[2]); if (isNaN(v)) throw new Error("μετατόπιση"); pos[m[1]] += v; }
     if (f.includes("coordinate")) { if (name) nodes[name] = { x: pos.x, y: pos.y }; return; }
     const n = { ...sz, k, x: pos.x, y: pos.y, t: (k === "dnode" ? cellText(text) : rows(text || "").join(" ").trim()) || name, rows: rows(text || ""), box: k === "dnode" ? cell(text).match(MB) : null, val: k === "dnode" ? cellText(text) : "", around: k === "dnode" && cell(text).replace(MB, "").replace(/\\(?:bfseries|mdseries|itshape|normalsize|small|footnotesize)\b|[{}\s]/g, "") !== "", // κάτι δίπλα στο κουτί μετακινεί την τιμή
       typed: k === "dnode" && /[·•∙]|\\cdot|\\bullet/.test(text.replace(cell(text), "")), left: f.includes("align=left"), drawn: f.filter((x) => /^draw\b/.test(x) && !/^draw opacity/.test(x)).some((x, i, l) => i === l.length - 1 && !/none/.test(x)), wide: cm(get(f, "text width")) || 0, thin: /^(?!.*bf)/.test(get(f, "font") || "bf") ? 0.9 : 1 };
@@ -164,6 +165,8 @@ function check(src, base) {
       labels.push({ ...b, glab: o.includes("glab"), free: true, x0: b.x0 + mx, x1: b.x1 + mx, y0: b.y0 + my, y1: b.y1 + my });
     }
     if (k === "io" && /\\\\/.test(text)) bad.add(`το κείμενο «${n.t}» σπάει σε γραμμές. Στο παραλληλόγραμμο μένει σε μία`);
+    // Χωρίς trapezium stretches το σχήμα πλαταίνει για να φτάσει το minimum height, και πέφτει πάνω στις διπλανές γραμμές.
+    if (k === "io" && n.w - sized(k, [...f, "trapezium stretches=true"], text || "").w > 0.5) wideIo.push(n.t);
   }
   const fromNull = (n) => bad.add(`από την τελεία NULL του «${n.t}» ξεκινά γραμμή. Σβήσε την: το NULL είναι μόνο η τελεία μέσα στο κελί`);
   function draw(s) { // το κομμάτι μετά το \draw
@@ -266,6 +269,7 @@ function check(src, base) {
   }
 
   /* Κανόνες */
+  if (wideIo.length) bad.add(`το παραλληλόγραμμο ${wideIo.map((t) => `«${t}»`).join(", ")} βγαίνει πολύ πιο πλατύ από το κείμενο. Πρόσθεσε trapezium stretches=true στο στιλ io, ή πάρε το στιλ από το aepp-flow.sty`);
   // Τελείες στις λίστες: μόνη της είναι NULL, αλλιώς ανήκει στον δείκτη που ξεκινά από το κελί.
   for (const d of dots) {
     if (d.part === "two") { bad.add(`μια τελεία NULL πέφτει στο κείμενο του «${d.n.t}». Βάλε την στο ακριανό κελί`); continue; }
@@ -385,6 +389,7 @@ function check(src, base) {
     const tip = a.tip || TIP;
     if (len(s) < MIN - TIP + tip) bad.add(`στο βέλος ${name(P[0])} → ${name(z)} φαίνεται γραμμή μόνο ${nice(len(s) - tip)} cm πριν από την αιχμή. Απομάκρυνε τα σχήματα`);
     if (z.n && z.n.k === "cond" && z.side !== "north") bad.add(`το βέλος ${name(P[0])} → ${name(z)} μπαίνει στον ρόμβο από το πλάι. Κατάληξε στη γραμμή πάνω από τον ρόμβο`);
+    if ((/^(north|south)$/.test(z.side || "") && Math.abs(q.y - z.y) < E) || (/^(east|west)$/.test(z.side || "") && Math.abs(q.x - z.x) < E)) bad.add(`το βέλος ${name(P[0])} → ${name(z)} τρέχει πάνω στην πλευρά του σχήματος. Πήγαινε πρώτα στο x του σχήματος και μετά κατέβα κάθετα`);
     for (const b of [...arrows, ...lines]) if (b !== a) {
       // Ένα βέλος που συνεχίζει ίσια εκεί όπου τελειώνει άλλο: ήταν ένα και έσπασε.
       const c = b.pts[0], d = b.pts[1], l = len({ a: c, b: d }) || 1;
@@ -428,9 +433,15 @@ function check(src, base) {
     if (n.k === "io") return Math.abs(y - n.y) < n.h / 2 + m && Math.abs(x - n.x - 0.364 * (y - n.y)) < n.w / 2 - 0.182 * n.h + m;
     const a = Math.abs(x - n.x) / (n.w / 2 + m), b = Math.abs(y - n.y) / (n.h / 2 + m); return n.k === "cond" ? a + b < 1 : n.k === "circle" || n.k === "term" ? a * a + b * b < 1 : a < 1 && b < 1;
   };
+  const steps = shapes.some((n) => ["term", "io", "cond"].includes(n.k)), NEAR = 0.3;
   for (const s of segs) {
     if (flow && Math.abs(s.a.x - s.b.x) > E && Math.abs(s.a.y - s.b.y) > E) bad.add(`λοξή γραμμή ${name(s.a)} → ${name(s.b)}`);
     for (const n of shapes) for (let t = 0; t <= 100; t++) if (inside(n, s.a.x + ((s.b.x - s.a.x) * t) / 100, s.a.y + ((s.b.y - s.a.y) * t) / 100, -E)) { bad.add(`η γραμμή ${name(s.a)} → ${name(s.b)} περνά πάνω από το «${n.t}»`); break; }
+    // Γραμμή που δεν ανήκει στο σχήμα μένει και σε απόσταση από αυτό.
+    if (steps && !s.of.ptr && !s.of.white) for (const n of shapes) if (s.a.n !== n && s.b.n !== n && ![s.a, s.b].some((p) => inside(n, p.x, p.y, E))) {
+      const hit = (m) => { for (let t = 0; t <= 100; t++) if (inside(n, s.a.x + ((s.b.x - s.a.x) * t) / 100, s.a.y + ((s.b.y - s.a.y) * t) / 100, m)) return true; return false; };
+      if (hit(NEAR) && !hit(-E)) bad.add(`η γραμμή ${name(s.a)} → ${name(s.b)} περνά ξυστά από το «${n.t}». Βάλε τη λωρίδα πιο έξω, τουλάχιστον 0,5 cm από την άκρη του`);
+    }
   }
   shapes.forEach((a, x) => shapes.slice(0, x).forEach((b) => { if (pair.get(a) === b || pair.get(b) === a || (pair.has(a) && pair.get(a) === pair.get(b))) return; for (let t = 0; t <= 20; t++) if (inside(a, b.x + ((a.x - b.x) * t) / 20, b.y + ((a.y - b.y) * t) / 20) && inside(b, b.x + ((a.x - b.x) * t) / 20, b.y + ((a.y - b.y) * t) / 20)) { bad.add(`τα σχήματα «${b.t}» και «${a.t}» επικαλύπτονται`); break; } }));
   labels.forEach((l, x) => {
