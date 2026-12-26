@@ -88,7 +88,9 @@ if (mode === "--add") {
   save({ kind, id, name, note: o.note, ...(g && { group: g }), ...(o.alias.length && { aliases: o.alias }), ...(parent && { parent: parent.id }), ...(o.related.length && { related: o.related.map((r) => must(r).id) }), ...(o.example && { example: o.example }), status: "proposed", added: today() }, `Πρόταση: ${name} (νέα)`);
 }
 if (mode === "--approve" || mode === "--deprecate") {
-  if (args.length !== 1) fail(`Χρήση: ${mode} "Όνομα"`); const t = must(args[0]);
+  if (args.length !== 1) fail(`Χρήση: ${mode} "Όνομα"`);
+  // Πρώτα η ετικέτα με αυτό ακριβώς το όνομα, ακόμη κι αν έχει αποσυρθεί: αλλιώς θα άλλαζε εκείνη που πήρε τη θέση της.
+  const named = all.filter((x) => x.id === args[0] || key(x.name) === key(args[0])), t = named.find((x) => x.status !== "deprecated") || named[0] || must(args[0]);
   if (mode === "--approve") { if (t.status !== "proposed") fail(`η «${t.name}» δεν είναι πρόταση (${t.status}).`, 1); save({ ...t, status: "active", approved: today() }, `Εγκρίθηκε: ${t.name}`); }
   const into = o.into && must(o.into); if (into && (into.id === t.id || into.status === "deprecated")) fail("Η --into πρέπει να είναι άλλη ετικέτα, σε χρήση.", 1);
   if (t.status === "deprecated") fail(`η «${t.name}» έχει ήδη αποσυρθεί.`, 1);
@@ -102,17 +104,17 @@ const near = (k, kind) => list[kind].filter((t) => t.status !== "deprecated").ma
 const count = { categories: new Map(), techniques: new Map() }, bad = [], old = [], fresh = new Set(), guess = new Set(); let lines = 0;
 for (const f of args) {
   const src = fs.readFileSync(f, "utf8").normalize("NFC"), base = path.basename(f), year = (base.match(/(?:19|20)\d\d/) || src.match(/^year:\s*(\d{4})/m) || []).slice(-1)[0];
-  let cols = null; // στήλες ετικετών του πίνακα που διαβάζεται
-  const tags = (l) => {
+  const L = src.split(/\r?\n/); let cols = null; // στήλες του πίνακα Markdown που διαβάζεται
+  const cellsOf = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim()), rule = (l) => /\|/.test(l || "") && cellsOf(l).every((c) => /^:?-+:?$/.test(c));
+  const tags = (l, i) => {
     const m = l.match(/^[\s>*_-]*(Κατηγορίες|Τεχνικές)[*_]*:[*_]*\s*(.+)$/); if (m) { cols = null; return [[m[1], m[2]]]; }
-    if (!/^\s*\|/.test(l)) { cols = null; return []; }
-    const cells = l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
-    if (!cols) { cols = cells.map((c) => c.replace(/[*_]/g, "")); return []; }
-    return cells.map((c, j) => [cols[j], c]).filter(([k, c]) => Object.values(KINDS).includes(k) && !/^[\s:–—-]*$/.test(c));
+    if (!l.includes("|")) { cols = null; return []; }
+    if (rule(L[i + 1])) { cols = cellsOf(l).map((c) => c.replace(/[*_]/g, "")); return []; }
+    return !cols ? [] : cellsOf(l).map((c, j) => [cols[j], c]).filter(([k, c]) => Object.values(KINDS).includes(k) && !/^[\s:–—-]*$/.test(c));
   };
-  src.split(/\r?\n/).forEach((l, i) => { for (const [head, text] of tags(l)) {
+  L.forEach((l, i) => { for (const [head, text] of tags(l, i)) {
     lines++; const kind = kinds.find((x) => KINDS[x] === head), at = `${base}:${i + 1}`, seen = new Set();
-    for (const raw of text.replace(/[*_`]+/g, "").split(/[,;](?![^(]*\))|\s·\s/)) {
+    for (const raw of text.replace(/[*`]+|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, "").split(/[,;](?![^(]*\))|\s·\s/)) {
       const isNew = /\(νέα\)/.test(raw), text = raw.replace(/\((?:νέα|;)\)/g, "").replace(/\.\s*$/, "").trim(); if (!text) continue;
       let t = resolve(text, kind); const moved = t && t.kind !== kind, other = !t && resolve(text);
       const id = t ? t.id : key(text); if (seen.has(id)) bad.push(`${at}: η «${t ? t.name : text}» υπάρχει δύο φορές`); seen.add(id);
