@@ -77,18 +77,18 @@ language: el
 ```tikz
 \begin{tikzpicture}[aepp]
   % --- Δένδρο 1 ---
-  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (m)  at (-6.0, 2.4) {Μ};
-  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (th) at (-7.2, 0.9) {Θ};
-  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (r)  at (-4.8, 0.9) {Ρ};
-  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (a)  at (-8.2, -0.6) {Α};
-  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (b)  at (-6.4, -0.6) {Β};
-  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (y1) at (-4.0, -0.6) {Υ};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (m)  at (-6.2, 2.4) {Μ};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (th) at (-7.4, 0.9) {Θ};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (r)  at (-5, 0.9) {Ρ};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (a)  at (-8.4, -0.6) {Α};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (b)  at (-6.6, -0.6) {Β};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (y1) at (-4.2, -0.6) {Υ};
   \draw[arr] (m) -- (th);
   \draw[arr] (m) -- (r);
   \draw[arr] (th) -- (a);
   \draw[arr] (th) -- (b);
   \draw[arr] (r) -- (y1);
-  \node at (-6.0, -1.6) {1};
+  \node at (-6.2, -1.6) {1};
 
   % --- Δένδρο 2 ---
   \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (n7)  at (0, 2.4) {7};
@@ -107,20 +107,20 @@ language: el
   \node at (0, -3.1) {2};
 
   % --- Δένδρο 3 ---
-  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (h)  at (6.0, 2.4) {Η};
-  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (e)  at (4.8, 0.9) {Ε};
-  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (k)  at (7.2, 0.9) {Κ};
-  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (b3) at (4.0, -0.6) {Β};
-  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (th3) at (5.6, -0.6) {Θ};
-  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (y3) at (8.0, -0.6) {Υ};
-  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (a3) at (3.2, -2.1) {Α};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (h)  at (7.0, 2.4) {Η};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (e)  at (5.8, 0.9) {Ε};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (k)  at (8.2, 0.9) {Κ};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (b3) at (5.0, -0.6) {Β};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (th3) at (6.6, -0.6) {Θ};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (y3) at (9.0, -0.6) {Υ};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.9cm] (a3) at (4.2, -2.1) {Α};
   \draw[arr] (h) -- (e);
   \draw[arr] (h) -- (k);
   \draw[arr] (e) -- (b3);
   \draw[arr] (e) -- (th3);
   \draw[arr] (k) -- (y3);
   \draw[arr] (b3) -- (a3);
-  \node at (6.0, -3.1) {3};
+  \node at (7.0, -3.1) {3};
 \end{tikzpicture}
 ```
 

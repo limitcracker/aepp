@@ -99,24 +99,24 @@ language: el
   \node at (5.2, 6.5) {Περίπτωση 2: 15};
 
   % Περίπτωση 3: προσθήκη 8 (αριστερό παιδί του 11)
-  \node[circle, draw=black, line width=1.1pt, minimum size=0.8cm] (c19) at (0, 0.6) {19};
-  \node[circle, draw=black, line width=1.1pt, minimum size=0.8cm] (c11) at (-1.3, -0.8) {11};
-  \node[circle, draw=black, line width=1.1pt, minimum size=0.8cm] (c35) at (1.3, -0.8) {35};
-  \node[circle, draw=black, line width=1.1pt, minimum size=0.8cm] (c8) at (-2.4, -2.2) {8};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.8cm] (c19) at (0, -0.6) {19};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.8cm] (c11) at (-1.3, -2) {11};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.8cm] (c35) at (1.3, -2) {35};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.8cm] (c8) at (-2.4, -3.4) {8};
   \draw[arr] (c19) -- (c11);
   \draw[arr] (c19) -- (c35);
   \draw[arr] (c11) -- (c8);
-  \node at (0, 1.5) {Περίπτωση 3: 8};
+  \node at (0, 0.3) {Περίπτωση 3: 8};
 
   % Περίπτωση 4: προσθήκη 40 (δεξί παιδί του 35)
-  \node[circle, draw=black, line width=1.1pt, minimum size=0.8cm] (d19) at (5.2, 0.6) {19};
-  \node[circle, draw=black, line width=1.1pt, minimum size=0.8cm] (d11) at (3.9, -0.8) {11};
-  \node[circle, draw=black, line width=1.1pt, minimum size=0.8cm] (d35) at (6.5, -0.8) {35};
-  \node[circle, draw=black, line width=1.1pt, minimum size=0.8cm] (d40) at (7.6, -2.2) {40};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.8cm] (d19) at (5.2, -0.6) {19};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.8cm] (d11) at (3.9, -2) {11};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.8cm] (d35) at (6.5, -2) {35};
+  \node[circle, draw=black, line width=1.1pt, minimum size=0.8cm] (d40) at (7.6, -3.4) {40};
   \draw[arr] (d19) -- (d11);
   \draw[arr] (d19) -- (d35);
   \draw[arr] (d35) -- (d40);
-  \node at (5.2, 1.5) {Περίπτωση 4: 40};
+  \node at (5.2, 0.3) {Περίπτωση 4: 40};
 \end{tikzpicture}
 ```
 
