@@ -148,6 +148,8 @@ function check(src, base) {
       else throw new Error("μορφή");
     }
     const f = flat(o, st), k = ["term", "proc", "io", "cond", "dnode"].find((x) => o.includes(x)) || (f.includes("circle") ? "circle" : f.includes("diamond") ? "cond" : f.includes("trapezium") ? "io" : f.includes("ellipse") ? "term" : f.some((x) => /^(rectangle|draw)\b/.test(x)) ? "proc" : null);
+    // Η \ClassBox πλαταίνει και τα τρία κουτιά όταν μια ιδιότητα ή μέθοδος δεν χωρά.
+    const need = cm(get(f, "clsNeed")); if (need > cm(get(f, "minimum width"))) f.push(`minimum width=${need}cm`, `text width=${need - 0.6}cm`);
     // Τελεία NULL: nullDot, ή γεμάτος κύκλος χωρίς όνομα μέσα σε κόμβο λίστας. Κάθε άλλος κύκλος είναι κορυφή.
     const dot = f.includes("circle") && f.includes("fill=black") || o.includes("nullDot"), home = dot && at && shapes.find((n) => n.k === "dnode" && Math.abs(at.x - n.x) < n.w / 2 && Math.abs(at.y - n.y) < n.h / 2);
     if (home) { if (name) nodes[name] = { x: at.x, y: at.y, dot: home }; dots.push({ n: home, x: at.x, part: Math.abs(at.x - home.x) < home.w / 2 - home.side ? "two" : at.x < home.x ? "one" : "three", y: at.y }); return; }
@@ -181,8 +183,10 @@ function check(src, base) {
       const x = a.x + (b.x - a.x) * q, y = a.y + (b.y - a.y) * q, bx = box(x, y, l.t, f.some((v) => /footnotesize/.test(v)));
       const sep = isNaN(cm(get(f, "inner sep"))) ? 0.1 : cm(get(f, "inner sep")), w = bx.x1 - bx.x0, h = bx.y1 - bx.y0;
       const side = f.filter((v) => /^(above|below|left|right)\b/.test(v)).pop() || "", d = sep + (cm(side.split("=")[1]) || 0);
-      const mv = side.startsWith("above") ? [0, d + h / 2] : side.startsWith("below") ? [0, -d - h / 2] : side.startsWith("left") ? [-d - w / 2, 0] : side.startsWith("right") ? [d + w / 2, 0] : [0, 0];
-      labels.push({ ...bx, x0: bx.x0 + mv[0], x1: bx.x1 + mv[0], y0: bx.y0 + mv[1], y1: bx.y1 + mv[1] });
+      const both = side.match(/^(above|below) (left|right)/), [d1, d2] = (side.split("=")[1] || "").split(/\s+and\s+/).map((v) => cm(v) || 0);
+      const mv = both ? [(both[2] === "left" ? -1 : 1) * (sep + (d2 || d1 || 0) + w / 2), (both[1] === "above" ? 1 : -1) * (sep + (d1 || 0) + h / 2)] : side.startsWith("above") ? [0, d + h / 2] : side.startsWith("below") ? [0, -d - h / 2] : side.startsWith("left") ? [-d - w / 2, 0] : side.startsWith("right") ? [d + w / 2, 0] : [0, 0];
+      mv[0] += cm(get(f, "xshift")) || 0; mv[1] += cm(get(f, "yshift")) || 0;
+      labels.push({ ...bx, on: s, pad: f.some((v) => /^fill\b/.test(v)) ? sep : 0, x0: bx.x0 + mv[0], x1: bx.x1 + mv[0], y0: bx.y0 + mv[1], y1: bx.y1 + mv[1] });
     };
     const flush = () => { if (pts.length > 1) for (const l of wait) label(l, pts[pts.length - 2], pts[pts.length - 1]); if (pts.length > 1) wait = []; };
     while (p < s.length) {
@@ -223,7 +227,7 @@ function check(src, base) {
       const x0 = Math.min(pts[0].x, pts[1].x), x1 = Math.max(pts[0].x, pts[1].x), n = shapes.find((b) => b.k === "proc" && Math.abs(pts[0].y - b.y) < b.h / 2 - E && x0 > b.x - b.w / 2 - 0.1 && x1 < b.x + b.w / 2 + 0.1);
       if (n) { seps.push({ pts, n }); return; }
     }
-    (arrow ? arrows : lines).push({ pts, ptr, white, tip, dash: f.some((x) => /dashed$/.test(x)) });
+    (arrow ? arrows : lines).push({ src: s, pts, ptr, white, tip, dash: f.some((x) => /dashed$/.test(x)) });
     if (ptr) pointer(pts);
   }
   // Δείκτης διπλά συνδεδεμένης λίστας: ξεκινά μέσα από το κελί του και καταλήγει στην απέναντι πλευρά.
@@ -356,7 +360,7 @@ function check(src, base) {
   const titles = [...new Set(pair.values())], whole = titles.map((a) => { const g = [a, ...[...pair].filter(([, v]) => v === a).map(([b]) => b)]; return { t: a.t, x0: Math.min(...g.map((n) => n.x - n.w / 2)), x1: Math.max(...g.map((n) => n.x + n.w / 2)), y0: Math.min(...g.map((n) => n.y - n.h / 2)), y1: Math.max(...g.map((n) => n.y + n.h / 2)) }; });
   whole.forEach((a, i) => whole.slice(0, i).forEach((b) => {
     const gap = Math.max(a.x0 - b.x1, b.x0 - a.x1, a.y0 - b.y1, b.y0 - a.y1);
-    if (gap < 0.45) bad.add(gap < 0 ? `οι κλάσεις «${b.t}» και «${a.t}» πέφτουν η μία πάνω στην άλλη. Απομάκρυνέ τες, ώστε να μείνει κενό τουλάχιστον 0,5 cm` : `οι κλάσεις «${b.t}» και «${a.t}» απέχουν μόνο ${nice(gap)} cm. Άφησε τουλάχιστον 0,5 cm`);
+    if (gap < 0.49) bad.add(gap < 0 ? `οι κλάσεις «${b.t}» και «${a.t}» πέφτουν η μία πάνω στην άλλη. Απομάκρυνέ τες, ώστε να μείνει κενό τουλάχιστον 0,5 cm` : `οι κλάσεις «${b.t}» και «${a.t}» απέχουν μόνο ${nice(gap)} cm. Άφησε τουλάχιστον 0,5 cm`);
   }));
   for (const a of titles) if (a.wide && a.rows.some((t) => t.split(" ").some((v) => tw(v) > a.wide))) bad.add(`στην κλάση «${a.t}» ο τίτλος δεν χωρά στο πλάτος. Μεγάλωσε το clsWidth`);
   const flow = shapes.some((n) => n.k !== "circle"), segs = [];
@@ -404,7 +408,7 @@ function check(src, base) {
   for (const a of arrows) {
     const P = a.pts, z = P[P.length - 1], q = P[P.length - 2], s = { a: q, b: z };
     const tip = a.tip || TIP;
-    if (len(s) < (a.white ? 0.4 : MIN - TIP) + tip) bad.add(`στο βέλος ${name(P[0])} → ${name(z)} φαίνεται γραμμή μόνο ${nice(len(s) - tip)} cm πριν από την αιχμή. Απομάκρυνε τα σχήματα`);
+    if (len(s) < (a.white ? 0.49 : MIN - TIP) + tip) bad.add(`στο βέλος ${name(P[0])} → ${name(z)} φαίνεται γραμμή μόνο ${nice(len(s) - tip)} cm πριν από την αιχμή. Απομάκρυνε τα σχήματα`);
     if (z.n && z.n.k === "cond" && z.side !== "north") bad.add(`το βέλος ${name(P[0])} → ${name(z)} μπαίνει στον ρόμβο από το πλάι. Κατάληξε στη γραμμή πάνω από τον ρόμβο`);
     if (len(s) > E && ((/^(north|south)$/.test(z.side || "") && Math.abs(q.y - z.y) < E) || (/^(east|west)$/.test(z.side || "") && Math.abs(q.x - z.x) < E))) bad.add(`το βέλος ${name(P[0])} → ${name(z)} τρέχει πάνω στην πλευρά του σχήματος. Πήγαινε πρώτα στο x του σχήματος και μετά κατέβα κάθετα`);
     if (P[0].n && /^(proc|io)$/.test(P[0].n.k) && len({ a: P[0], b: P[1] }) > E && ((/^(north|south)$/.test(P[0].side || "") && Math.abs(P[1].y - P[0].y) < E) || (/^(east|west)$/.test(P[0].side || "") && Math.abs(P[1].x - P[0].x) < E))) bad.add(`το βέλος ${name(P[0])} → ${name(z)} ξεκινά πάνω στην πλευρά του σχήματος. Βγες πρώτα κάθετα από την πλευρά και μετά στρίψε`);
@@ -418,8 +422,24 @@ function check(src, base) {
       for (const v of P.slice(1)) { if (v.n) continue; const r = on(v, e); if (r !== null && r > E && r < MIN && !(v === z && B[B.length - 1] === z)) bad.add(`στο ${name(v)} ένα βέλος πέφτει ${nice(r)} cm από την αιχμή προς ${name(e.b)}. Βάλε το σημείο πιο πάνω`); }
     }
   }
+  // Δέντρο αποφάσεων: ερωτήσεις σε ορθογώνια, με απαντήσεις ΝΑΙ και ΟΧΙ πάνω σε βέλη. Οι λοξές γραμμές και τα δύο βέλη από ορθογώνιο είναι σωστά.
+  const YES = /^ναι$/i, NO = /^[όο]χι$/i, tree = !shapes.some((n) => ["io", "cond", "dnode"].includes(n.k)) && labels.some((l) => l.on && (YES.test(l.t) || NO.test(l.t)));
+  if (tree) {
+    const kids = new Map();
+    for (const a of arrows) {
+      const p = a.pts[0], q = a.pts[1], z = a.pts[a.pts.length - 1], n = p.n || shapes.find((b) => Math.abs(p.x - b.x) < b.w / 2 + 0.1 && Math.abs(p.y - b.y) < b.h / 2 + 0.15);
+      const who = `${n ? `«${n.t}»` : name(p)} → ${name(z)}`;
+      if (n && n.k === "proc" && (Math.abs(p.x - n.x) > n.w / 2 - 0.45 || Math.abs(p.y - n.y + n.h / 2) > 0.15)) bad.add(`το βέλος ${who} ξεκινά από γωνία ή από το πλάι. Ξεκίνα το από την κάτω πλευρά, πιο μέσα: ($(q.south)+(${z.x < n.x ? "-" : ""}1.0cm, 0)$)`);
+      const l = labels.find((b) => b.on === a.src && (YES.test(b.t) || NO.test(b.t))); if (!l) continue;
+      const yes = YES.test(l.t), cx = (l.x0 + l.x1) / 2, cy = (l.y0 + l.y1) / 2, k = Math.abs(q.y - p.y) > E ? Math.min(1, Math.max(0, (cy - p.y) / (q.y - p.y))) : 0.5, X = p.x + (q.x - p.x) * k;
+      if (yes ? cx > X : cx < X) bad.add(`το «${l.t}» στο βέλος ${who} μπαίνει ${yes ? "αριστερά" : "δεξιά"} από το βέλος, στην έξω πλευρά: node[pos=0.45, ${yes ? "left" : "right"}=6pt, yshift=4pt]`);
+      if (l.pad) for (let t = 0; t <= 200; t++) { const x = p.x + ((q.x - p.x) * t) / 200, y = p.y + ((q.y - p.y) * t) / 200; if (x > l.x0 - l.pad && x < l.x1 + l.pad && y > l.y0 - l.pad && y < l.y1 + l.pad) { bad.add(`το λευκό φόντο του «${l.t}» κόβει το βέλος ${who}. Σήκωσε την ετικέτα με yshift=4pt`); break; } }
+      if (n) { const o = kids.get(n) || {}; o[yes ? "yes" : "no"] = z.x; kids.set(n, o); }
+    }
+    for (const [n, o] of kids) if (o.yes >= o.no) bad.add(`στην ερώτηση «${n.t}» το ΝΑΙ πάει δεξιά και το ΟΧΙ αριστερά. Κράτησε παντού το ΝΑΙ αριστερά και το ΟΧΙ δεξιά`);
+  }
   // Από εντολή φεύγει ένα μόνο βέλος. Δύο δρόμοι βγαίνουν μόνο από ρόμβο.
-  if (shapes.some((n) => ["term", "io", "cond"].includes(n.k))) for (const n of shapes) if (["term", "io", "proc", "cond"].includes(n.k)) {
+  if (!tree && shapes.some((n) => ["term", "io", "cond"].includes(n.k))) for (const n of shapes) if (["term", "io", "proc", "cond"].includes(n.k)) {
     // Η αρχή μπορεί να είναι και σημείο με όνομα πάνω στο μέσο μιας πλευράς: \coordinate (exit) at (yi.south).
     const mids = Object.values(DIR).map(([dx, dy]) => ({ x: n.x + dx * (n.w / 2 - (n.k === "io" ? 0.182 * n.h : 0)), y: n.y + (dy * n.h) / 2 }));
     const from = (p) => p.n === n || (!p.n && mids.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < E));
@@ -453,7 +473,7 @@ function check(src, base) {
   };
   const steps = shapes.some((n) => ["term", "io", "cond"].includes(n.k)), NEAR = 0.3;
   for (const s of segs) {
-    if (flow && Math.abs(s.a.x - s.b.x) > E && Math.abs(s.a.y - s.b.y) > E) bad.add(`λοξή γραμμή ${name(s.a)} → ${name(s.b)}${classes.has(s.a.n) && classes.has(s.b.n) ? ". Στη συνεργασία γράψε το τέλος ως (a_attrs.east -| b_attrs.west), για να βγει οριζόντια" : ""}`);
+    if (flow && !tree && Math.abs(s.a.x - s.b.x) > E && Math.abs(s.a.y - s.b.y) > E) bad.add(`λοξή γραμμή ${name(s.a)} → ${name(s.b)}${classes.has(s.a.n) && classes.has(s.b.n) ? ". Στη συνεργασία γράψε το τέλος ως (a_attrs.east -| b_attrs.west), για να βγει οριζόντια" : ""}`);
     for (const n of shapes) for (let t = 0; t <= 100; t++) if (inside(n, s.a.x + ((s.b.x - s.a.x) * t) / 100, s.a.y + ((s.b.y - s.a.y) * t) / 100, -E)) { bad.add(`η γραμμή ${name(s.a)} → ${name(s.b)} περνά πάνω από το «${n.t}»`); break; }
     // Γραμμή που δεν ανήκει στο σχήμα μένει και σε απόσταση από αυτό.
     if (steps && !s.of.ptr && !s.of.white) for (const n of shapes) if (s.a.n !== n && s.b.n !== n && ![s.a, s.b].some((p) => inside(n, p.x, p.y, E))) {
@@ -477,7 +497,7 @@ function check(src, base) {
 const A = "\\s*\\{([^{}]*)\\}", expand = (s) => s
   .replace(/\\usetikzlibrary\s*\{[^{}]*\}/g, "")
   .replace(/clsWidth\s*=\s*([\d.]+)\s*cm/g, (_, w) => ["clsTitle", "clsAttrs", "clsMeths"].map((k) => `${k}/.append style={minimum width=${w}cm, text width=${w - 0.6}cm}`).join(", "))
-  .replace(new RegExp("\\\\ClassBox\\s*\\{([^{}]*)\\}\\s*\\{([^{}]*)\\}" + "\\s*\\{((?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*)\\}".repeat(3) + "\\s*;?", "g"), "\\node[clsTitle] ($1_name) at ($2) {$3}; \\node[clsAttrs] ($1_attrs) at ($1_name.south) {$4}; \\node[clsMeths] ($1_meths) at ($1_attrs.south) {$5}; \\draw ($1_attrs.north west) -- ($1_meths.south west) -- ($1_meths.south east) -- ($1_attrs.north east); \\draw[dashed] ($1_attrs.south west) -- ($1_attrs.south east);")
+  .replace(new RegExp("\\\\ClassBox\\s*\\{([^{}]*)\\}\\s*\\{([^{}]*)\\}" + "\\s*\\{((?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*)\\}".repeat(3) + "\\s*;?", "g"), (_, n, at, t, p, m) => { const w = (Math.max(...`${p}\\\\${m}`.split("\\\\").map((r) => tw(plain(r)) * (/\\textbf|\\bfseries/.test(r) ? 1 : 0.9))) + 0.7).toFixed(2); return `\\node[clsTitle, clsNeed=${w}cm] (${n}_name) at (${at}) {${t}}; \\node[clsAttrs, clsNeed=${w}cm] (${n}_attrs) at (${n}_name.south) {${p}}; \\node[clsMeths, clsNeed=${w}cm] (${n}_meths) at (${n}_attrs.south) {${m}}; \\draw (${n}_attrs.north west) -- (${n}_meths.south west) -- (${n}_meths.south east) -- (${n}_attrs.north east); \\draw[dashed] (${n}_attrs.south west) -- (${n}_attrs.south east);`; })
   .replace(new RegExp("\\\\ListHead" + A.repeat(4) + "\\s*;?", "g"), "\\node[ptrbox] ($1) at ($2) {$3}; \\draw[simpleArr] ($1.east) -- ++(0.6, 0) |- ($$($4.west)+(0, 0.20)$$);")
   .replace(new RegExp("\\\\ListTail" + A.repeat(4) + "\\s*;?", "g"), "\\node[ptrbox] ($1) at ($2) {$3}; \\draw[simpleArr] ($1.west) -- ++(-0.6, 0) |- ($$($4.east)+(0, -0.20)$$);")
   .replace(new RegExp("\\\\WrapReturnRight" + A.repeat(4), "g"), "\\draw[arr] ($1) -- ($1 |- 0, $3) -- ($4, $3) |- ($2);")
