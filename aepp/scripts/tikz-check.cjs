@@ -65,8 +65,9 @@ function sized(kind, opts, text) {
   const r = rows(text), sep = cm(get(opts, "inner sep")) || 0.106, sx = cm(get(opts, "inner xsep")) || sep, sy = cm(get(opts, "inner ysep")) || sep;
   if (r.length > 1 && !r[r.length - 1]) r.pop(); // το κενό μετά το τελευταίο \\\\
   const extra = [...text.matchAll(/\\\\\[([^\]]*)\]/g)].reduce((a, m) => a + (cm(m[1]) || 0), 0), wide = cm(get(opts, "text width"));
-  // Με text width το κείμενο αναδιπλώνεται στα κενά.
-  const n = !wide ? r.length : r.reduce((a, t) => { let k = 1, x = 0; for (const v of t.split(" ")) { const l = tw(v); if (x && x + 0.1 + l > wide) { k++; x = l; } else x += (x ? 0.1 : 0) + l; } return a + k; }, 0);
+  // Με text width το κείμενο αναδιπλώνεται στα κενά. Τα απλά γράμματα είναι πιο στενά από τα έντονα.
+  const slim = /^(?!.*bf)/.test(get(opts, "font") || "bf"), raw = text.split(/\\\\(?:\[[^\]]*\])?/), thin = (i) => (slim && !/\\textbf|\\bfseries/.test(raw[i]) ? 0.9 : 1);
+  const n = !wide ? r.length : r.reduce((a, t, i) => { let k = 1, x = 0; for (const v of t.split(" ")) { const l = tw(v) * thin(i); if (x && x + 0.1 + l > wide) { k++; x = l; } else x += (x ? 0.1 : 0) + l; } return a + k; }, 0);
   const w = (text.trim() ? (wide || Math.max(...r.map(tw))) : 0) + 2 * sx, h = (text.trim() ? 0.28 + (n - 1) * 0.42 + extra : 0) + 2 * sy;
   const mw = cm(get(opts, "minimum width")) || cm(get(opts, "minimum size")) || 0, mh = cm(get(opts, "minimum height")) || cm(get(opts, "minimum size")) || 0;
   if (kind === "cond") { const a = +(get(opts, "aspect") || 1), H = Math.max(w / a + h, mh, mw / a); return { w: a * H, h: H }; }
@@ -217,6 +218,7 @@ function check(src, base) {
     const trim = (a, b) => { if (!a.auto) return a; const d = half(a.n, b.x - a.x, b.y - a.y), l = Math.hypot(b.x - a.x, b.y - a.y) || 1, dx = (b.x - a.x) / l, dy = (b.y - a.y) / l; return { x: a.x + dx * d, y: a.y + dy * d, n: a.n, side: Math.abs(dx) < 0.02 ? (dy > 0 ? "north" : "south") : Math.abs(dy) < 0.02 ? (dx > 0 ? "east" : "west") : "" }; };
     const L = pts.length - 1, first = trim(pts[0], pts[1]), last = trim(pts[L], pts[L - 1]);
     pts[0] = first; pts[L] = last;
+    const stub = L > 1 && Math.hypot(last.x - pts[L - 1].x, last.y - pts[L - 1].y) < 0.02; // το τελευταίο τμήμα δεν έχει μήκος
     pts = pts.filter((q, j) => !j || Math.hypot(q.x - pts[j - 1].x, q.y - pts[j - 1].y) > 1e-6);
     const f = flat(o, st), ptr = o.includes("ptrArr"), arrow = ptr || o.includes("arr") || f.some((x) => /^-?>|->|-\{/.test(x));
     // Μεγάλη λευκή αιχμή: ανοιχτό τρίγωνο τουλάχιστον 10pt. Κρατάμε το μήκος του, για να μετρηθεί η γραμμή που φαίνεται.
@@ -227,6 +229,7 @@ function check(src, base) {
       const x0 = Math.min(pts[0].x, pts[1].x), x1 = Math.max(pts[0].x, pts[1].x), n = shapes.find((b) => b.k === "proc" && Math.abs(pts[0].y - b.y) < b.h / 2 - E && x0 > b.x - b.w / 2 - 0.1 && x1 < b.x + b.w / 2 + 0.1);
       if (n) { seps.push({ pts, n }); return; }
     }
+    if (arrow && stub) bad.add(`το βέλος ${name(first)} → ${name(last)} γράφει το τελευταίο σημείο δύο φορές, και η αιχμή του δείχνει σε λάθος κατεύθυνση. Σβήσε το δεύτερο, συνήθως ένα (α |- x, y) στο τέλος`);
     (arrow ? arrows : lines).push({ src: s, pts, ptr, white, tip, dash: f.some((x) => /dashed$/.test(x)) });
     if (ptr) pointer(pts);
   }
@@ -422,6 +425,16 @@ function check(src, base) {
       for (const v of P.slice(1)) { if (v.n) continue; const r = on(v, e); if (r !== null && r > E && r < MIN && !(v === z && B[B.length - 1] === z)) bad.add(`στο ${name(v)} ένα βέλος πέφτει ${nice(r)} cm από την αιχμή προς ${name(e.b)}. Βάλε το σημείο πιο πάνω`); }
     }
   }
+  // Ροή που κόβεται: σχήμα όπου δεν μπαίνει κανένα βέλος, ή βέλη που συναντιούνται και δεν συνεχίζουν.
+  if (shapes.some((n) => ["io", "cond"].includes(n.k))) {
+    const near = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) < 0.1, end = (a) => a.pts[a.pts.length - 1], top = Math.max(...shapes.map((n) => n.y));
+    const at = (n, p) => p.n === n || Math.abs(p.x - n.x) < n.w / 2 + 0.1 && Math.abs(p.y - n.y) < n.h / 2 + 0.1;
+    for (const n of shapes) if (["io", "proc", "cond"].includes(n.k) && n.y < top - E && !arrows.some((a) => at(n, end(a))) && arrows.some((a) => at(n, a.pts[0]))) bad.add(`στο «${n.t}» δεν μπαίνει κανένα βέλος. Σχεδίασε ένα ως το .north του, με γραμμή που φαίνεται`);
+    arrows.forEach((a, x) => {
+      const z = end(a); if (z.n || shapes.some((n) => at(n, z)) || !arrows.slice(0, x).some((b) => near(end(b), z))) return;
+      if (![...arrows, ...lines].some((b) => near(b.pts[0], z) || lines.includes(b) && near(end(b), z)) && !segs.some((g) => !near(g.a, z) && !near(g.b, z) && on(z, g) !== null)) bad.add(`δύο βέλη σταματούν στο ${name(z)} και η ροή δεν συνεχίζει. Ένωσέ τα με γραμμές χωρίς αιχμή (line) και ξεκίνα από εκεί ένα βέλος προς το επόμενο σχήμα`);
+    });
+  }
   // Δέντρο αποφάσεων: ερωτήσεις σε ορθογώνια, με απαντήσεις ΝΑΙ και ΟΧΙ πάνω σε βέλη. Οι λοξές γραμμές και τα δύο βέλη από ορθογώνιο είναι σωστά.
   const YES = /^ναι$/i, NO = /^[όο]χι$/i, tree = !shapes.some((n) => ["io", "cond", "dnode"].includes(n.k)) && labels.some((l) => l.on && (YES.test(l.t) || NO.test(l.t)));
   if (tree) {
@@ -430,13 +443,18 @@ function check(src, base) {
       const p = a.pts[0], q = a.pts[1], z = a.pts[a.pts.length - 1], n = p.n || shapes.find((b) => Math.abs(p.x - b.x) < b.w / 2 + 0.1 && Math.abs(p.y - b.y) < b.h / 2 + 0.15);
       const who = `${n ? `«${n.t}»` : name(p)} → ${name(z)}`;
       if (n && n.k === "proc" && (Math.abs(p.x - n.x) > n.w / 2 - 0.45 || Math.abs(p.y - n.y + n.h / 2) > 0.15)) bad.add(`το βέλος ${who} ξεκινά από γωνία ή από το πλάι. Ξεκίνα το από την κάτω πλευρά, πιο μέσα: ($(q.south)+(${z.x < n.x ? "-" : ""}1.0cm, 0)$)`);
-      const l = labels.find((b) => b.on === a.src && (YES.test(b.t) || NO.test(b.t))); if (!l) continue;
+      const l = labels.find((b) => b.on === a.src && (YES.test(b.t) || NO.test(b.t))), o = kids.get(n) || { yes: [], no: [], bare: 0 }; if (n && n.k === "proc") kids.set(n, o);
+      if (!l) { if (!labels.some((b) => b.on === a.src)) o.bare++; continue; }
       const yes = YES.test(l.t), cx = (l.x0 + l.x1) / 2, cy = (l.y0 + l.y1) / 2, k = Math.abs(q.y - p.y) > E ? Math.min(1, Math.max(0, (cy - p.y) / (q.y - p.y))) : 0.5, X = p.x + (q.x - p.x) * k;
       if (yes ? cx > X : cx < X) bad.add(`το «${l.t}» στο βέλος ${who} μπαίνει ${yes ? "αριστερά" : "δεξιά"} από το βέλος, στην έξω πλευρά: node[pos=0.45, ${yes ? "left" : "right"}=6pt, yshift=4pt]`);
       if (l.pad) for (let t = 0; t <= 200; t++) { const x = p.x + ((q.x - p.x) * t) / 200, y = p.y + ((q.y - p.y) * t) / 200; if (x > l.x0 - l.pad && x < l.x1 + l.pad && y > l.y0 - l.pad && y < l.y1 + l.pad) { bad.add(`το λευκό φόντο του «${l.t}» κόβει το βέλος ${who}. Σήκωσε την ετικέτα με yshift=4pt`); break; } }
-      if (n) { const o = kids.get(n) || {}; o[yes ? "yes" : "no"] = z.x; kids.set(n, o); }
+      o[yes ? "yes" : "no"].push(z.x);
     }
-    for (const [n, o] of kids) if (o.yes >= o.no) bad.add(`στην ερώτηση «${n.t}» το ΝΑΙ πάει δεξιά και το ΟΧΙ αριστερά. Κράτησε παντού το ΝΑΙ αριστερά και το ΟΧΙ δεξιά`);
+    for (const [n, o] of kids) {
+      for (const [k, t] of [["yes", "ΝΑΙ"], ["no", "ΟΧΙ"]]) if (o[k].length > 1) bad.add(`από την ερώτηση «${n.t}» φεύγουν ${o[k].length} βέλη με ${t}. Κάθε ερώτηση έχει ένα ΝΑΙ και ένα ΟΧΙ`);
+      if (o.bare && o.yes.length + o.no.length) bad.add(`στην ερώτηση «${n.t}» ένα βέλος δεν έχει απάντηση. Γράψε ΝΑΙ ή ΟΧΙ`);
+      if (o.yes.length === 1 && o.no.length === 1 && o.yes[0] >= o.no[0]) bad.add(`στην ερώτηση «${n.t}» το ΝΑΙ πάει δεξιά και το ΟΧΙ αριστερά. Κράτησε παντού το ΝΑΙ αριστερά και το ΟΧΙ δεξιά`);
+    }
   }
   // Από εντολή φεύγει ένα μόνο βέλος. Δύο δρόμοι βγαίνουν μόνο από ρόμβο.
   if (!tree && shapes.some((n) => ["term", "io", "cond"].includes(n.k))) for (const n of shapes) if (["term", "io", "proc", "cond"].includes(n.k)) {
