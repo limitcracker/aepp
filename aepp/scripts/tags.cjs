@@ -98,6 +98,7 @@ if (mode === "--approve" || mode === "--deprecate") {
   }, t = exact(args[0]);
   if (mode === "--approve") { if (t.status !== "proposed") fail(`η «${t.name}» δεν είναι πρόταση (${t.status}).`, 1); save({ ...t, status: "active", approved: today() }, `Εγκρίθηκε: ${t.name}`); }
   const into = o.into && exact(o.into); if (into && (into.id === t.id || into.status === "deprecated")) fail("Η --into πρέπει να είναι άλλη ετικέτα, σε χρήση.", 1);
+  if (into && into.on_hold) fail(`η «${into.name}» είναι σε αναμονή, δεν δέχεται ακόμη άλλες ετικέτες.`, 1);
   if (t.status === "deprecated") fail(`η «${t.name}» έχει ήδη αποσυρθεί.`, 1);
   save({ ...t, status: "deprecated", ...(into && { merged_into: into.id }) }, `Αποσύρθηκε: ${t.name}${into ? `, τώρα «${into.name}»` : ""}`);
 }
@@ -123,6 +124,7 @@ for (const f of args) {
       const isNew = /\(νέα\)/.test(raw), text = raw.replace(/\((?:νέα|;)\)/g, "").replace(/\.\s*$/, "").trim(); if (!text) continue;
       let t = resolve(text, kind); const moved = t && t.kind !== kind, other = !t && resolve(text);
       const id = t ? t.id : key(text); if (seen.has(id)) bad.push(`${at}: η «${t ? t.name : text}» υπάρχει δύο φορές`); seen.add(id);
+      if (t && t.on_hold) bad.push(`${at}: η «${t.name}» είναι σε αναμονή και δεν μπαίνει ακόμη σε ασκήσεις`);
       if (moved) old.push(`${at}: η «${text}» συγχωνεύτηκε στις ${KINDS[t.kind].toLowerCase()}, ως «${t.name}»`);
       else if (t) {
         if (t.name !== text) (key(t.name) === key(text) ? bad : old).push(`${at}: γράψε «${t.name}» αντί για «${text}»`);
@@ -130,7 +132,6 @@ for (const f of args) {
         if (t.status === "proposed" && !isNew) bad.push(`${at}: η «${t.name}» είναι πρόταση. Γράψε δίπλα (νέα)`);
         if (t.status === "active" && isNew) bad.push(`${at}: η «${t.name}» υπάρχει ήδη. Σβήσε το (νέα)`);
         if (t.definition_needed) guess.add(t.name);
-        if (t.on_hold) bad.push(`${at}: η «${t.name}» είναι σε αναμονή και δεν μπαίνει ακόμη σε ασκήσεις`);
       } else if (!isNew) { const n = near(key(text), kind); bad.push(`${at}: δεν υπάρχει «${text}» στις ${KINDS[kind].toLowerCase()}. ` + (other ? `Ανήκει στις ${KINDS[other.kind].toLowerCase()}` : n.length ? `Μήπως ${n.join(" ή ")};` : "Αν χρειάζεται, πρότεινέ την με --add και γράψε δίπλα (νέα)")); }
       if (isNew) fresh.add(t ? t.name : text);
       const M = count[t ? t.kind : kind], n = t ? t.name : text, c = M.get(n) || { n: 0, y: {} }; c.n++; if (year) c.y[year] = (c.y[year] || 0) + 1; M.set(n, c);
