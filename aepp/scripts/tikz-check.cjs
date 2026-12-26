@@ -153,7 +153,7 @@ function check(src, base) {
     const sz = f.includes("coordinate") ? { w: 0, h: 0 } : sized(k, f, text || ""), pos = at || relative(o, sz) || (o.some((x) => /\bof\b/.test(x)) ? null : { x: 0, y: 0 });
     if (!pos) throw new Error("θέση");
     if (f.includes("coordinate")) { if (name) nodes[name] = { x: pos.x, y: pos.y }; return; }
-    const n = { ...sz, k, x: pos.x, y: pos.y, t: (k === "dnode" ? cellText(text) : rows(text || "").join(" ").trim()) || name, rows: rows(text || ""), box: k === "dnode" ? cell(text).match(MB) : null, val: k === "dnode" ? cellText(text) : "", around: k === "dnode" && cell(text).replace(MB, "").replace(/\\(?:bfseries|mdseries|itshape|normalsize|small|footnotesize)\b|\s/g, "") !== "", // κάτι δίπλα στο κουτί μετακινεί την τιμή
+    const n = { ...sz, k, x: pos.x, y: pos.y, t: (k === "dnode" ? cellText(text) : rows(text || "").join(" ").trim()) || name, rows: rows(text || ""), box: k === "dnode" ? cell(text).match(MB) : null, val: k === "dnode" ? cellText(text) : "", around: k === "dnode" && cell(text).replace(MB, "").replace(/\\(?:bfseries|mdseries|itshape|normalsize|small|footnotesize)\b|[{}\s]/g, "") !== "", // κάτι δίπλα στο κουτί μετακινεί την τιμή
       typed: k === "dnode" && /[·•∙]|\\cdot|\\bullet/.test(text.replace(cell(text), "")), left: f.includes("align=left"), drawn: f.filter((x) => /^draw\b/.test(x) && !/^draw opacity/.test(x)).some((x, i, l) => i === l.length - 1 && !/none/.test(x)), wide: cm(get(f, "text width")) || 0, thin: /^(?!.*bf)/.test(get(f, "font") || "bf") ? 0.9 : 1 };
     const an = k ? get(f, "anchor") || "" : "";
     if (/north/.test(an)) n.y -= n.h / 2; if (/south/.test(an)) n.y += n.h / 2; if (/west/.test(an)) n.x += n.w / 2; if (/east/.test(an)) n.x -= n.w / 2;
@@ -253,7 +253,7 @@ function check(src, base) {
     if (/\s/.test(src[i])) { i++; continue; }
     let e = i; while (e < src.length && src[e] !== ";") e = "{[".includes(src[e]) ? close(src, e) : e + (src[e] === "\\" ? 2 : 1);
     const cmd = src.slice(i, e).trim(); i = e + 1; if (!cmd) continue;
-    if (/^\\(node|draw)\b/.test(cmd) && /\{\s*(?:\\[a-z]+\s*)*NULL\s*\}/.test(cmd)) nullWord = true;
+    if (/^\\(node|draw)\b/.test(cmd) && /\{[\s$]*(?:\\[a-z]+[\s{$]*)*NULL[\s}$]*\}/.test(cmd)) nullWord = true;
     try {
       let m;
       if ((m = cmd.match(/^\\node\b/))) node(cmd.slice(5));
@@ -345,6 +345,25 @@ function check(src, base) {
     if (classes.has(c) && !a.white) bad.add(`το βέλος προς την κλάση «${(pair.get(c) || c).t}» δεν είναι το μεγάλο λευκό. Σχεδίασέ το με inheritArr`);
   }
   const flow = shapes.some((n) => n.k !== "circle"), segs = [];
+  if (!flow) apart();
+  // Χωριστά δέντρα ή γράφοι στην ίδια εικόνα: καθαρό κενό ανάμεσά τους και γράμμα στο ύψος της ρίζας.
+  function apart() {
+    const root = new Map(shapes.map((n) => [n, n])), find = (n) => (root.get(n) === n ? n : find(root.get(n)));
+    for (const a of [...arrows, ...lines]) { const p = a.pts[0].n, q = a.pts[a.pts.length - 1].n; if (root.has(p) && root.has(q)) root.set(find(p), find(q)); }
+    const parts = [...new Set(shapes.map(find))].map((r) => shapes.filter((n) => find(n) === r)).filter((g) => g.length > 1).map((g) => ({
+      top: g.reduce((a, b) => (b.y > a.y + E ? b : a)), x0: Math.min(...g.map((n) => n.x - n.w / 2)), x1: Math.max(...g.map((n) => n.x + n.w / 2)), y0: Math.min(...g.map((n) => n.y - n.h / 2)), y1: Math.max(...g.map((n) => n.y + n.h / 2)) }));
+    if (parts.length < 2) return;
+    parts.forEach((a, i) => parts.slice(0, i).forEach((b) => {
+      const dx = Math.max(a.x0 - b.x1, b.x0 - a.x1), dy = Math.max(a.y0 - b.y1, b.y0 - a.y1);
+      if (dx > 1.25 || dy > 2.45) return;
+      const who = `τα σχήματα με κορυφή «${b.top.t}» και «${a.top.t}»`;
+      bad.add(dy > 0 && dx <= 0 ? `${who} απέχουν κατακόρυφα ${nice(dy)} cm και μοιάζουν ένα. Κατέβασε το δεύτερο, ώστε να μείνουν τουλάχιστον 2,5 cm` : `${who} απέχουν οριζόντια ${nice(dx)} cm και μοιάζουν ένα. Άφησε τουλάχιστον 1,3 cm`);
+    }));
+    for (const l of labels) if (/^\(?\p{L}[.)]?$/u.test(l.t)) {
+      const x = (l.x0 + l.x1) / 2, y = (l.y0 + l.y1) / 2, near = parts.filter((p) => p.top.x > x).sort((p, q) => Math.hypot(p.top.x - x, p.top.y - y) - Math.hypot(q.top.x - x, q.top.y - y))[0];
+      if (near && Math.abs(near.top.y - y) > 0.15) bad.add(`το γράμμα «${l.t}» δεν είναι στο ύψος της ρίζας «${near.top.t}». Βάλε το στο y = ${+near.top.y.toFixed(2)}`);
+    }
+  }
   for (const a of [...arrows, ...lines]) for (let j = 1; j < a.pts.length; j++) segs.push({ a: a.pts[j - 1], b: a.pts[j], of: a, last: j === a.pts.length - 1 });
   const len = (s) => Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y);
   const on = (p, s) => { const l = len(s) || 1, t = ((p.x - s.a.x) * (s.b.x - s.a.x) + (p.y - s.a.y) * (s.b.y - s.a.y)) / l; return t > -E && t < l + E && Math.abs((p.x - s.a.x) * (s.b.y - s.a.y) - (p.y - s.a.y) * (s.b.x - s.a.x)) / l < E ? l - t : null; };
@@ -367,7 +386,10 @@ function check(src, base) {
   }
   // Από εντολή φεύγει ένα μόνο βέλος. Δύο δρόμοι βγαίνουν μόνο από ρόμβο.
   if (shapes.some((n) => ["term", "io", "cond"].includes(n.k))) for (const n of shapes) if (["term", "io", "proc", "cond"].includes(n.k)) {
-    const out = arrows.filter((a) => a.pts[0].n === n && !a.ptr && !a.white), max = n.k === "cond" ? 2 : 1;
+    // Η αρχή μπορεί να είναι και σημείο με όνομα πάνω στο μέσο μιας πλευράς: \coordinate (exit) at (yi.south).
+    const mids = Object.values(DIR).map(([dx, dy]) => ({ x: n.x + dx * (n.w / 2 - (n.k === "io" ? 0.182 * n.h : 0)), y: n.y + (dy * n.h) / 2 }));
+    const from = (p) => p.n === n || (!p.n && mids.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < E));
+    const out = arrows.filter((a) => from(a.pts[0]) && !a.ptr && !a.white), max = n.k === "cond" ? 2 : 1;
     if (out.length > max) bad.add(`από το «${n.t}» φεύγουν ${out.length} βέλη (προς ${out.map((a) => name(a.pts[a.pts.length - 1])).join(" και ")}). ${max === 1 ? "Από εντολή φεύγει ένα: κράτησε αυτό που ακολουθεί ο αλγόριθμος" : "Από συνθήκη φεύγουν δύο, ΑΛΗΘΗΣ και ΨΕΥΔΗΣ"}`);
   }
   // Στον ρόμβο καταλήγει ένα μόνο βέλος. Τα υπόλοιπα πέφτουν στη γραμμή πάνω από αυτόν.
