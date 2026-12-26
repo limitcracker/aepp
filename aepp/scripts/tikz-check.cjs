@@ -370,7 +370,8 @@ function check(src, base) {
       bad.add(dy > 0 && dx <= 0 ? `${who} απέχουν κατακόρυφα ${nice(dy)} cm και μοιάζουν ένα. Κατέβασε το δεύτερο, ώστε να μείνουν τουλάχιστον 1,3 cm` : `${who} απέχουν οριζόντια ${nice(dx)} cm και μοιάζουν ένα. Άφησε τουλάχιστον 1,3 cm`);
     }));
     for (const l of letters) {
-      const { x, y } = mid(l), near = parts.filter((p) => p.top.x > x).sort((p, q) => Math.hypot(p.top.x - x, p.top.y - y) - Math.hypot(q.top.x - x, q.top.y - y))[0];
+      const { x, y } = mid(l); if (parts.some((p) => p.top.x > x && Math.abs(p.top.y - y) <= 0.15)) continue; // δίπλα σε ρίζα, ακόμη κι αν μια άλλη πέφτει πιο κοντά
+      const near = parts.filter((p) => p.top.x > x).sort((p, q) => Math.hypot(p.top.x - x, p.top.y - y) - Math.hypot(q.top.x - x, q.top.y - y))[0];
       if (near && Math.abs(near.top.y - y) > 0.15) bad.add(`το γράμμα «${l.t}» δεν είναι στο ύψος της ρίζας «${near.top.t}». Βάλε το στο y = ${+near.top.y.toFixed(2)}`);
     }
   }
