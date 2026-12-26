@@ -279,9 +279,37 @@ function check(src, base) {
   }
 
   /* Κανόνες */
-  // Το κείμενο του io σπάει μόνο σε παράλληλους κλάδους, όταν σε μία γραμμή κάποιο σχήμα θα έπεφτε πάνω σε διπλανό ή θα έβγαινε πολύ μακρύ. Τότε σπάνε όσα χρειάζεται.
-  const wide1 = (n) => n.single || n.w, broken = shapes.filter((n) => n.single), side = (a, b) => b !== a && Math.abs(a.x - b.x) > 0.5;
-  if (broken.length && !broken.some((a) => shapes.some((b) => side(a, b) && (b.k === "io" && a.single > 4.5 || Math.abs(a.y - b.y) < (a.h + b.h) / 2 && Math.abs(a.x - b.x) < (a.single + wide1(b)) / 2 + 0.5)))) for (const n of broken) bad.add(`το κείμενο «${n.t}» σπάει σε γραμμές χωρίς λόγο. Στο παραλληλόγραμμο μένει σε μία, εκτός αν πέφτει πάνω σε διπλανό σχήμα`);
+  // Το κείμενο του io σπάει μόνο σε παράλληλους κλάδους, όταν σε μία γραμμή κάποιο σχήμα θα έπεφτε πάνω σε διπλανό ή θα έβγαινε πολύ μακρύ, ή όταν θα έπεφτε πάνω σε γραμμή. Τότε σπάνε όλα της ίδιας επιλογής.
+  const broken = shapes.filter((n) => n.single);
+  if (broken.length) {
+    const all = [...arrows, ...lines], lineSet = new Set(lines), end = (a) => a.pts[a.pts.length - 1];
+    const of = (p) => p.n || shapes.find((n) => Math.abs(p.x - n.x) < n.w / 2 + 0.1 && Math.abs(p.y - n.y) < n.h / 2 + 0.1);
+    const onPath = (p, a) => a.pts.slice(1).some((v, i) => { const u = a.pts[i], l = Math.hypot(v.x - u.x, v.y - u.y) || 1, t = ((p.x - u.x) * (v.x - u.x) + (p.y - u.y) * (v.y - u.y)) / l; return t > -E && t < l + E && Math.abs((p.x - u.x) * (v.y - u.y) - (p.y - u.y) * (v.x - u.x)) / l < E; });
+    // Επόμενα σχήματα κάθε σχήματος: down πιο χαμηλά, up επιστροφή βρόχου.
+    const next = new Map(shapes.map((n) => {
+      const down = new Set(), up = new Set(), seen = new Set(), todo = all.filter((a) => of(a.pts[0]) === n);
+      while (todo.length) {
+        const a = todo.pop(); if (seen.has(a)) continue; seen.add(a);
+        const z = end(a), v = of(z); if (v) { (v.y < n.y - E ? down : up).add(v); continue; }
+        todo.push(...all.filter((b) => b !== a && !seen.has(b) && (onPath(z, b) || (lineSet.has(a) && !of(b.pts[0]) && onPath(b.pts[0], a)))));
+      }
+      return [n, { down, up }];
+    }));
+    const reach = new Map(); // ό,τι ακολουθεί το σχήμα, μαζί με το ίδιο
+    for (const n of [...shapes].sort((a, b) => a.y - b.y)) reach.set(n, new Set([n, ...[...next.get(n).down].flatMap((v) => [...(reach.get(v) || [])])]));
+    // Οι δύο κλάδοι κάθε επιλογής. Συνθήκη όπου γυρίζει μόνο ο ένας κλάδος είναι βρόχος, όχι επιλογή.
+    const forks = shapes.filter((c) => c.k === "cond").flatMap((c) => {
+      const [u, v] = [...next.get(c).down].map((x) => reach.get(x)); if (!v) return [];
+      const back = (r) => [...r].some((x) => next.get(x).up.has(c));
+      return back(u) === back(v) ? [[u, v]] : [];
+    });
+    const par = (a, b) => Math.abs(a.x - b.x) > 0.5 && forks.some(([u, v]) => (u.has(a) && !v.has(a) && v.has(b) && !u.has(b)) || (v.has(a) && !u.has(a) && u.has(b) && !v.has(b)));
+    const wide1 = (n) => n.single || n.w, hits = (a, b) => b !== a && Math.abs(a.x - b.x) > 0.5 && Math.abs(a.y - b.y) < (a.h + b.h) / 2 && Math.abs(a.x - b.x) < (a.single + wide1(b)) / 2 + 0.5;
+    // Γραμμή που σε μία γραμμή κειμένου θα περνούσε πάνω ή ξυστά (0,5 cm) από το σχήμα, π.χ. επιστροφή βρόχου.
+    const lane = (n) => all.some((a) => a.pts.slice(1).some((v, i) => { const u = a.pts[i], d = Math.abs(u.x - n.x); return of(u) !== n && of(v) !== n && Math.abs(u.x - v.x) < E && d > n.w / 2 && d < n.single / 2 + 0.5 && Math.min(u.y, v.y) < n.y + n.h / 2 && Math.max(u.y, v.y) > n.y - n.h / 2; }));
+    const need = broken.filter((a) => lane(a) || shapes.some((b) => hits(a, b) || (b.k === "io" && a.single > 4.5 && par(a, b))));
+    for (const n of broken) if (!need.some((a) => a === n || par(a, n) || shapes.some((b) => par(a, b) && par(n, b)))) bad.add(`το κείμενο «${n.t}» σπάει σε γραμμές χωρίς λόγο. Στο παραλληλόγραμμο μένει σε μία, εκτός αν πέφτει πάνω σε διπλανό σχήμα ή γραμμή`);
+  }
   if (wideIo.length) bad.add(`το παραλληλόγραμμο ${wideIo.map((t) => `«${t}»`).join(", ")} βγαίνει πολύ πιο πλατύ από το κείμενο. Πρόσθεσε trapezium stretches=true στο στιλ io, ή πάρε το στιλ από το aepp-flow.sty`);
   // Τελείες στις λίστες: μόνη της είναι NULL, αλλιώς ανήκει στον δείκτη που ξεκινά από το κελί.
   for (const d of dots) {
@@ -428,9 +456,12 @@ function check(src, base) {
       for (const v of P.slice(1)) { if (v.n) continue; const r = on(v, e); if (r !== null && r > E && r < MIN && !(v === z && B[B.length - 1] === z)) bad.add(`στο ${name(v)} ένα βέλος πέφτει ${nice(r)} cm από την αιχμή προς ${name(e.b)}. Βάλε το σημείο πιο πάνω`); }
     }
   }
+  // Οι συγκρίσεις γράφονται με τα σύμβολα ≤ ≥ ≠, όπως τα γράφει και το flow.cjs. Σε συνθήκη το «Χ<-1» είναι σύγκριση με αρνητικό.
+  const raw = shapes.filter((n) => ["cond", "proc"].includes(n.k) && n.rows.some((t) => (n.k === "cond" ? /<\s*=|>\s*=|<\s*>/ : /<\s*=|>\s*=|<\s*>|<-/).test(t.replace(/"[^"]*"|'[^']*'/g, "")))).map((n) => `«${n.t}»`);
+  if (raw.length) bad.add(`οι τελεστές στο ${raw.join(", ")} είναι γραμμένοι όπως στον κώδικα. Στο διάγραμμα γράψε $\\le$, $\\ge$, $\\ne$, $\\leftarrow$`);
   // Ροή που κόβεται: σχήμα όπου δεν μπαίνει κανένα βέλος, ή βέλη που συναντιούνται και δεν συνεχίζουν.
   if (shapes.some((n) => ["io", "cond"].includes(n.k))) {
-    const near = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) < 0.1, end = (a) => a.pts[a.pts.length - 1], top = Math.max(...shapes.map((n) => n.y));
+    const near = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) < E, end = (a) => a.pts[a.pts.length - 1], top = Math.max(...shapes.map((n) => n.y));
     const at = (n, p) => p.n === n || Math.abs(p.x - n.x) < n.w / 2 + 0.1 && Math.abs(p.y - n.y) < n.h / 2 + 0.1;
     for (const n of shapes) if (["io", "proc", "cond"].includes(n.k) && n.y < top - E && !arrows.some((a) => at(n, end(a))) && arrows.some((a) => at(n, a.pts[0]))) bad.add(`στο «${n.t}» δεν μπαίνει κανένα βέλος. Σχεδίασε ένα ως το .north του, με γραμμή που φαίνεται`);
     arrows.forEach((a, x) => {

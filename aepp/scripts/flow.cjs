@@ -161,7 +161,7 @@ function wrapCond(s, max) {
 }
 // Με --wrap: η λέξη Διάβασε ή Εμφάνισε στην πρώτη γραμμή και το μήνυμα από κάτω, σπασμένο στα κενά.
 function wrapIo(s) {
-  const [cmd, ...rest] = s.split(" "); if (!rest.length || tw(s) <= 2.6) return [s];
+  const [cmd, ...rest] = s.split(" "); if (!rest.some(Boolean)) return [s];
   return rest.reduce((a, t) => { const l = a.length - 1; if (l && tw(a[l] + " " + t) <= 3.2) a[l] += " " + t; else a.push(t); return a; }, [cmd]);
 }
 const nodes = [], edges = [], bars = [], merges = [];
@@ -188,10 +188,10 @@ const STEP = 1, DROP = 1.6;
 const GAP = 1, TIP = 0.28, SHAFT = 0.7, JOIN = 1.1, OVER = 0.3, LANE = 1.2, LBL = 2, r = (v) => Math.round(v * 100) / 100;
 // Τα κενά ορίζονται με τη σειρά που εμφανίζονται τα σχήματα στον κώδικα.
 let counter = 1; // το 1 είναι η Αρχή
-// Με --wrap σπάνε μόνο τα μηνύματα μιας επιλογής που έχει παράλληλες εξόδους και τουλάχιστον ένα πολύ μακρύ. Τότε σπάνε όλα της, για να μοιάζουν.
+// Με --wrap σπάνε μόνο τα μηνύματα μιας επιλογής που έχει μηνύματα και στους δύο κλάδους και τουλάχιστον ένα πολύ μακρύ. Τότε σπάνε όλα της, για να μοιάζουν.
 const arms = (b) => [b.yes, b.no, b.b].filter(Boolean), io = (list) => list.flatMap((q) => (q.k === "io" ? [q] : arms(q).flatMap(io)));
-const ioArms = (list) => (list.some((q) => q.k === "io") ? 1 : 0) + list.reduce((a, q) => a + arms(q).reduce((c, arm) => c + ioArms(arm), 0), 0);
-const crowded = (b) => ioArms(b.yes) + ioArms(b.no) > 1 && io([b]).some((q) => shape("io", q.s).w > 4.6);
+const long = (list) => io(list).some((q) => shape("io", q.s).w > 4.6);
+const crowded = (b) => io(b.yes).length > 0 && io(b.no).length > 0 && (long(b.yes) || long(b.no));
 function prep(list, broken = false) {
   for (const b of list) {
     const mk = (k, s) => { counter++; const i = opt.blank.indexOf(counter); const sh = shape(k, i < 0 ? s : `(${i + 1})`, broken); sh.id = counter; sh.full = s; return sh; };
