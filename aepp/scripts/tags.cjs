@@ -1,69 +1,138 @@
 #!/usr/bin/env node
 "use strict";
 /*
- * Έλεγχος και καταμέτρηση ετικετών. Οι κατάλογοι διαβάζονται από το references/etiketes.md.
+ * Ετικέτες ασκήσεων: κατάλογος, έλεγχος, καταμέτρηση, νέες ετικέτες. Κατάλογος: assets/etiketes.json.
  *
- *   node tags.cjs askisi.md ...           ελέγχει τις γραμμές «Κατηγορίες: α, β» και «Τεχνικές: γ, δ»
- *   node tags.cjs --count a.md b.md       πλήθος ανά ετικέτα, για ευρετήριο
- *   node tags.cjs --find λέξη             ετικέτες που περιέχουν τη λέξη. Χωρίς λέξη, όλες
+ *   node tags.cjs --list [κατηγορίες|τεχνικές]    όλες οι ετικέτες με τη σημασία τους
+ *   node tags.cjs --find λέξη                     αναζήτηση σε ονόματα, παλιά ονόματα και σημασίες
+ *   node tags.cjs askisi.md ...                   έλεγχος των γραμμών «Κατηγορίες: α, β» και «Τεχνικές: γ, δ»,
+ *                                                 και των στηλών «Κατηγορίες» και «Τεχνικές» σε πίνακα Markdown
+ *   node tags.cjs --count a.md b.md ...           πλήθος ανά ετικέτα και, αν βρεθούν έτη, πότε εμφανίζεται
  *
+ *   node tags.cjs --add τεχνική "Όνομα" --note "σημασία" [--parent "Ετικέτα"] [--related "Ετικέτα"]
+ *                 [--alias "Άλλο όνομα"] [--example 2027-kanonikes#Γ3]       νέα ετικέτα, ως πρόταση
+ *   node tags.cjs --approve "Όνομα"                                          η πρόταση εγκρίνεται
+ *   node tags.cjs --deprecate "Όνομα" [--into "Ετικέτα"]                     αποσύρεται ή συγχωνεύεται
+ *
+ * Οι αλλαγές γράφονται στο etiketes-mou.json του τρέχοντος φακέλου, που διαβάζεται πάντα μαζί με τον κατάλογο.
+ * Άλλο αρχείο: --file ΑΡΧΕΙΟ. Καμία ετικέτα δεν σβήνεται, ώστε οι παλιές αναθέσεις να βρίσκονται πάντα.
  * Κωδικοί εξόδου: 0 σωστό, 1 βρέθηκαν λάθη, 2 λάθος χρήση ή καμία γραμμή ετικετών.
  */
 const fs = require("fs"), path = require("path");
-const say = (s) => process.stdout.write(s + "\n");
-const KINDS = ["Κατηγορίες", "Τεχνικές"];
+const say = (s) => process.stdout.write(s + "\n"), fail = (s, c = 2) => { say("ΣΦΑΛΜΑ: " + s); process.exit(c); };
 // Σύγκριση χωρίς τόνους, κεφαλαία, κενά και διαφορές στην παύλα.
-const key = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/ς/g, "σ").replace(/[‐-―−]/g, "-").replace(/\s*-\s*/g, "-").replace(/\s+/g, " ").trim();
+const key = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/ς/g, "σ").replace(/[‐-―−]/g, "-").replace(/\s*([-/])\s*/g, "$1").replace(/\s+/g, " ").trim();
 
-const list = { Κατηγορίες: [], Τεχνικές: [] };
-let sec = "", part = "";
-for (const l of fs.readFileSync(path.join(__dirname, "../references/etiketes.md"), "utf8").split(/\r?\n/)) {
-  let m;
-  if ((m = l.match(/^## (.+)/))) { sec = m[1].trim(); part = ""; }
-  else if (/^Προτεινόμενες/.test(sec) && (m = l.match(/^(Κατηγορίες|Τεχνικές):$/))) part = m[1];
-  else if ((m = l.match(/^- \*\*(.+?)\*\*( \(;\))?: (.*)/))) {
-    const kind = KINDS.includes(sec) ? sec : part;
-    if (kind) list[kind].push({ name: m[1], key: key(m[1]), guess: !!m[2], fresh: !!part, note: m[3] });
-  }
+/* ---------- Παράμετροι ---------- */
+const MODES = ["--list", "--find", "--count", "--add", "--approve", "--deprecate"], MULTI = ["related", "alias"], ONE = ["note", "parent", "example", "into", "file", "group"];
+const args = [], o = { related: [], alias: [] }; let mode = "";
+for (let v = process.argv.slice(2), i = 0; i < v.length; i++) {
+  const k = v[i].replace(/^--/, "");
+  if (MODES.includes(v[i])) { if (mode) fail("Μία ενέργεια κάθε φορά."); mode = v[i]; }
+  else if (v[i].startsWith("--") && [...MULTI, ...ONE].includes(k)) { const x = v[++i]; if (x === undefined) fail(`Λείπει τιμή στο --${k}.`); if (MULTI.includes(k)) o[k].push(x.normalize("NFC")); else o[k] = x.normalize("NFC"); }
+  else if (v[i].startsWith("--")) fail("Άγνωστη παράμετρος " + v[i]);
+  else args.push(v[i]);
 }
-const mark = (t) => (t.fresh ? " (νέα)" : "") + (t.guess ? " (;)" : "");
 
-const args = process.argv.slice(2), mode = ["--count", "--find"].includes(args[0]) ? args.shift() : "";
+/* ---------- Κατάλογος ---------- */
+const KINDS = { categories: "Κατηγορίες", techniques: "Τεχνικές" }, kinds = Object.keys(KINDS);
+const read = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) { return fail(`το ${f} δεν διαβάζεται: ${e.message}`); } };
+const mine = o.file || "etiketes-mou.json", own = fs.existsSync(mine) ? read(mine) : {};
+const list = read(path.join(__dirname, "../assets/etiketes.json")), byId = new Map();
+for (const k of kinds) { own[k] = own[k] || []; for (const t of own[k]) { const i = list[k].findIndex((x) => x.id === t.id); if (i < 0) list[k].push(t); else list[k][i] = t; } for (const t of list[k]) { t.kind = k; byId.set(t.id, t); } }
+const all = kinds.flatMap((k) => list[k]);
+// Όνομα ή παλιό όνομα → ετικέτα. Προηγούνται όσες είναι σε χρήση, και ακολουθούνται οι συγχωνεύσεις.
+function resolve(name, kind) {
+  const k = key(name), pool = kind ? list[kind] : all, live = pool.filter((t) => t.status !== "deprecated");
+  let t = live.find((x) => key(x.name) === k) || live.find((x) => (x.aliases || []).some((a) => key(a) === k)) || pool.find((x) => x.id === name || [x.name, ...(x.aliases || [])].some((a) => key(a) === k));
+  for (let n = 0; t && t.merged_into && n < 9; n++) t = byId.get(t.merged_into);
+  return t;
+}
+const label = (id) => (byId.get(id) || { name: id }).name;
+const mark = (t) => (t.status === "proposed" ? " (νέα)" : "") + (t.definition_needed ? " (;)" : "");
+const line = (t) => `- ${t.name}${mark(t)}: ${t.note || ""}` + (t.aliases ? ` [αλλιώς: ${t.aliases.join(", ")}]` : "") + (t.parent ? ` [ειδική του: ${label(t.parent)}]` : "");
+
+if (mode === "--list") {
+  const k = args.length ? kinds.filter((x) => key(KINDS[x]).startsWith(key(args[0]).slice(0, 5))) : kinds; if (!k.length) fail("Γράψε κατηγορίες ή τεχνικές.");
+  for (const x of k) {
+    const L = list[x].filter((t) => t.status !== "deprecated"); say(`## ${KINDS[x]} (${L.length})`);
+    for (const g of [...new Set(L.map((t) => t.group || ""))].sort((a, b) => !a - !b)) say((x === "techniques" ? `\n### ${g || "Χωρίς ομάδα"}\n` : "") + L.filter((t) => (t.group || "") === g).map(line).join("\n")); say("");
+  }
+  process.exit(0);
+}
 if (mode === "--find") {
-  const k = key(args.join(" ")); let n = 0;
-  for (const kind of KINDS) { const hit = list[kind].filter((t) => t.key.includes(k)); n += hit.length; if (hit.length) say(`${kind} (${hit.length})\n` + hit.map((t) => `  ${t.name}${mark(t)}: ${t.note}`).join("\n")); }
-  if (!n) say("Καμία ετικέτα δεν ταιριάζει.");
-  process.exit(n ? 0 : 1);
+  const k = key(args.join(" ")); if (!k) fail("Γράψε λέξη μετά το --find.");
+  const hit = all.filter((t) => [t.name, t.note || "", ...(t.aliases || [])].some((s) => key(s).includes(k)));
+  for (const x of kinds) { const h = hit.filter((t) => t.kind === x); if (h.length) say(`${KINDS[x]} (${h.length})\n` + h.map((t) => (t.status === "deprecated" ? `- ${t.name}: αποσύρθηκε${t.merged_into ? `, τώρα «${label(t.merged_into)}»` : ""}` : line(t))).join("\n")); }
+  if (!hit.length) say("Καμία ετικέτα δεν ταιριάζει."); process.exit(hit.length ? 0 : 1);
 }
-const lost = args.filter((f) => !fs.existsSync(f));
-if (!args.length || lost.length || args.some((a) => a.startsWith("--"))) { say(lost.length ? "Δεν βρέθηκε: " + lost.join(", ") : "Χρήση: node tags.cjs [--count] αρχείο.md ... ή --find λέξη"); process.exit(2); }
 
+/* ---------- Νέες ετικέτες ---------- */
+const GR = { α: "a", β: "v", γ: "g", δ: "d", ε: "e", ζ: "z", η: "i", θ: "th", ι: "i", κ: "k", λ: "l", μ: "m", ν: "n", ξ: "x", ο: "o", π: "p", ρ: "r", σ: "s", τ: "t", υ: "y", φ: "f", χ: "ch", ψ: "ps", ω: "o" };
+const slug = (s) => key(s).replace(/ου/g, "ou").replace(/[α-ω]/g, (c) => GR[c] || "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const today = () => new Date().toISOString().slice(0, 10);
+function save(t, msg) {
+  const { kind, ...x } = t, L = own[kind], i = L.findIndex((y) => y.id === x.id); if (i < 0) L.push(x); else L[i] = x;
+  const J = (k) => `"${k}": [\n${own[k].map(({ kind: _, ...y }) => JSON.stringify(y)).join(",\n")}\n]`;
+  fs.writeFileSync(mine, `{\n"updated": "${today()}",\n${kinds.map(J).join(",\n")}\n}\n`); say(`${msg}\nΓράφτηκε στο ${mine}. Κράτησέ το μαζί με τις ασκήσεις σου.`); process.exit(0);
+}
+const must = (n) => resolve(n) || fail(`δεν υπάρχει ετικέτα «${n}».`, 1);
+if (mode === "--add") {
+  const kind = kinds.find((x) => key(KINDS[x]).slice(0, 5) === key(args[0] || "").slice(0, 5)), name = (args[1] || "").normalize("NFC").trim();
+  if (!kind || !name || args.length > 2) fail('Χρήση: --add τεχνική "Όνομα" --note "σημασία"'); if (!o.note) fail("Γράψε και τη σημασία με --note, αλλιώς σε λίγο καιρό κανείς δεν θα τη θυμάται.");
+  if (/[,;]/.test(name.replace(/\([^)]*\)/g, ""))) fail("Το όνομα δεν μπορεί να έχει κόμμα ή ερωτηματικό: χωρίζουν τις ετικέτες.");
+  for (const n of [name, ...o.alias]) { const t = resolve(n, kind); if (t) fail(`το «${n}» υπάρχει ήδη: «${t.name}».`, 1); }
+  const parent = o.parent && must(o.parent); if (parent && parent.kind !== kind) fail("Η --parent πρέπει να είναι του ίδιου είδους. Για άλλο είδος βάλε --related.", 1);
+  let id = `${kind === "categories" ? "cat" : "tech"}-${slug(name)}`; for (let b = id, n = 2; byId.has(id); n++) id = `${b}-${n}`;
+  const g = o.group || (parent && parent.group);
+  save({ kind, id, name, note: o.note, ...(g && { group: g }), ...(o.alias.length && { aliases: o.alias }), ...(parent && { parent: parent.id }), ...(o.related.length && { related: o.related.map((r) => must(r).id) }), ...(o.example && { example: o.example }), status: "proposed", added: today() }, `Πρόταση: ${name} (νέα)`);
+}
+if (mode === "--approve" || mode === "--deprecate") {
+  if (args.length !== 1) fail(`Χρήση: ${mode} "Όνομα"`); const t = must(args[0]);
+  if (mode === "--approve") { if (t.status !== "proposed") fail(`η «${t.name}» δεν είναι πρόταση (${t.status}).`, 1); save({ ...t, status: "active", approved: today() }, `Εγκρίθηκε: ${t.name}`); }
+  const into = o.into && must(o.into); if (into && (into.id === t.id || into.status === "deprecated")) fail("Η --into πρέπει να είναι άλλη ετικέτα, σε χρήση.", 1);
+  if (t.status === "deprecated") fail(`η «${t.name}» έχει ήδη αποσυρθεί.`, 1);
+  save({ ...t, status: "deprecated", ...(into && { merged_into: into.id }) }, `Αποσύρθηκε: ${t.name}${into ? `, τώρα «${into.name}»` : ""}`);
+}
+
+/* ---------- Έλεγχος και καταμέτρηση ---------- */
+const lost = args.filter((f) => !fs.existsSync(f)); if (!args.length || lost.length) fail(lost.length ? "δεν βρέθηκε " + lost.join(", ") : "δεν δόθηκε αρχείο. Δες τις οδηγίες στην αρχή του tags.cjs.");
 const dist = (a, b) => { let p = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const q = [i]; for (let j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = q; } return p[b.length]; };
-const near = (k, kind) => list[kind].map((t) => [dist(k, t.key) / Math.max(k.length, t.key.length), t.name]).filter(([d]) => d < 0.4).sort((a, b) => a[0] - b[0]).slice(0, 3).map(([, n]) => `«${n}»`);
-const count = { Κατηγορίες: new Map(), Τεχνικές: new Map() }, bad = [], fresh = new Set(), guess = new Set(); let lines = 0;
-for (const f of args) fs.readFileSync(f, "utf8").normalize("NFC").split(/\r?\n/).forEach((l, i) => {
-  const m = l.match(/^[\s>*_-]*(Κατηγορίες|Τεχνικές)[*_]*:[*_]*\s*(.+)$/); if (!m) return;
-  lines++; const kind = m[1], at = `${path.basename(f)}:${i + 1}`, seen = new Set();
-  for (const raw of m[2].replace(/[*_`]+/g, "").split(/[,;](?![^(]*\))|\s·\s/)) {
-    const isNew = /\(νέα\)/.test(raw), text = raw.replace(/\((?:νέα|;)\)/g, "").replace(/\.\s*$/, "").trim(); if (!text) continue;
-    const k = key(text), t = list[kind].find((x) => x.key === k), other = KINDS.find((x) => x !== kind);
-    if (seen.has(k)) bad.push(`${at}: η «${text}» υπάρχει δύο φορές`); seen.add(k);
-    if (t) {
-      if (t.name !== text) bad.push(`${at}: γράψε «${t.name}» αντί για «${text}»`);
-      if (t.fresh && !isNew) bad.push(`${at}: η «${t.name}» είναι προτεινόμενη. Γράψε δίπλα (νέα)`);
-      if (!t.fresh && isNew) bad.push(`${at}: η «${t.name}» υπάρχει ήδη. Σβήσε το (νέα)`);
-      if (t.guess) guess.add(t.name);
-    } else if (!isNew) {
-      const n = near(k, kind);
-      bad.push(`${at}: δεν υπάρχει «${text}» στις ${kind.toLowerCase()}. ` + (list[other].some((x) => x.key === k) ? `Ανήκει στις ${other.toLowerCase()}` : n.length ? `Μήπως ${n.join(" ή ")};` : "Αν χρειάζεται, γράψε δίπλα (νέα)"));
+const near = (k, kind) => list[kind].filter((t) => t.status !== "deprecated").map((t) => [Math.min(...[t.name, ...(t.aliases || [])].map((n) => dist(k, key(n)) / Math.max(k.length, key(n).length))), t.name]).filter(([d]) => d < 0.4).sort((a, b) => a[0] - b[0]).slice(0, 3).map(([, n]) => `«${n}»`);
+const count = { categories: new Map(), techniques: new Map() }, bad = [], old = [], fresh = new Set(), guess = new Set(); let lines = 0;
+for (const f of args) {
+  const src = fs.readFileSync(f, "utf8").normalize("NFC"), base = path.basename(f), year = (base.match(/(?:19|20)\d\d/) || src.match(/^year:\s*(\d{4})/m) || []).slice(-1)[0];
+  let cols = null; // στήλες ετικετών του πίνακα που διαβάζεται
+  const tags = (l) => {
+    const m = l.match(/^[\s>*_-]*(Κατηγορίες|Τεχνικές)[*_]*:[*_]*\s*(.+)$/); if (m) { cols = null; return [[m[1], m[2]]]; }
+    if (!/^\s*\|/.test(l)) { cols = null; return []; }
+    const cells = l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+    if (!cols) { cols = cells.map((c) => c.replace(/[*_]/g, "")); return []; }
+    return cells.map((c, j) => [cols[j], c]).filter(([k, c]) => Object.values(KINDS).includes(k) && !/^[\s:–—-]*$/.test(c));
+  };
+  src.split(/\r?\n/).forEach((l, i) => { for (const [head, text] of tags(l)) {
+    lines++; const kind = kinds.find((x) => KINDS[x] === head), at = `${base}:${i + 1}`, seen = new Set();
+    for (const raw of text.replace(/[*_`]+/g, "").split(/[,;](?![^(]*\))|\s·\s/)) {
+      const isNew = /\(νέα\)/.test(raw), text = raw.replace(/\((?:νέα|;)\)/g, "").replace(/\.\s*$/, "").trim(); if (!text) continue;
+      let t = resolve(text, kind); const moved = t && t.kind !== kind, other = !t && resolve(text);
+      const id = t ? t.id : key(text); if (seen.has(id)) bad.push(`${at}: η «${t ? t.name : text}» υπάρχει δύο φορές`); seen.add(id);
+      if (moved) old.push(`${at}: η «${text}» συγχωνεύτηκε στις ${KINDS[t.kind].toLowerCase()}, ως «${t.name}»`);
+      else if (t) {
+        if (t.name !== text) (key(t.name) === key(text) ? bad : old).push(`${at}: γράψε «${t.name}» αντί για «${text}»`);
+        if (t.status === "deprecated") old.push(`${at}: η «${t.name}» έχει αποσυρθεί`);
+        if (t.status === "proposed" && !isNew) bad.push(`${at}: η «${t.name}» είναι πρόταση. Γράψε δίπλα (νέα)`);
+        if (t.status === "active" && isNew) bad.push(`${at}: η «${t.name}» υπάρχει ήδη. Σβήσε το (νέα)`);
+        if (t.definition_needed) guess.add(t.name);
+      } else if (!isNew) { const n = near(key(text), kind); bad.push(`${at}: δεν υπάρχει «${text}» στις ${KINDS[kind].toLowerCase()}. ` + (other ? `Ανήκει στις ${KINDS[other.kind].toLowerCase()}` : n.length ? `Μήπως ${n.join(" ή ")};` : "Αν χρειάζεται, πρότεινέ την με --add και γράψε δίπλα (νέα)")); }
+      if (isNew) fresh.add(t ? t.name : text);
+      const M = count[t ? t.kind : kind], n = t ? t.name : text, c = M.get(n) || { n: 0, y: {} }; c.n++; if (year) c.y[year] = (c.y[year] || 0) + 1; M.set(n, c);
     }
-    if (isNew) fresh.add(t ? t.name : text);
-    const name = t ? t.name : text; count[kind].set(name, (count[kind].get(name) || 0) + 1);
-  }
-});
-if (!lines) { say("Δεν βρέθηκε γραμμή «Κατηγορίες:» ή «Τεχνικές:»."); process.exit(2); }
-if (mode === "--count") for (const kind of KINDS) say(`${kind} (${count[kind].size})\n` + [...count[kind]].sort((a, b) => a[0].localeCompare(b[0], "el")).map(([n, c]) => `* ${n} (${c})`).join("\n") + "\n");
-say(bad.length ? "ΘΕΛΕΙ ΔΙΟΡΘΩΣΗ\n" + bad.map((b) => "  - " + b).join("\n") : `ΣΩΣΤΟ (γραμμές ${lines})`);
+  } });
+}
+if (!lines) fail("δεν βρέθηκε γραμμή «Κατηγορίες:» ή «Τεχνικές:», ούτε πίνακας με αυτές τις στήλες.");
+if (mode === "--count") for (const k of kinds) say(`${KINDS[k]} (${count[k].size})\n` + [...count[k]].sort((a, b) => a[0].localeCompare(b[0], "el")).map(([n, c]) => `* ${n} (${c.n})` + (Object.keys(c.y).length ? "  " + Object.entries(c.y).map(([y, q]) => (q > 1 ? `${y}×${q}` : y)).join(", ") : "")).join("\n") + "\n");
+say(bad.length ? "ΘΕΛΕΙ ΔΙΟΡΘΩΣΗ\n" + bad.map((b) => "  - " + b).join("\n") : `ΣΩΣΤΟ (σύνολα ετικετών ${lines})`);
+if (old.length) say("Παλιά ονόματα, μετρούν κανονικά:\n" + old.map((b) => "  - " + b).join("\n"));
 if (fresh.size) say("Νέες, θέλουν έγκριση: " + [...fresh].join(", "));
-if (guess.size) say("Αβέβαιη σημασία, ρώτα: " + [...guess].join(", "));
+if (guess.size) say("Η σημασία τους θέλει επιβεβαίωση: " + [...guess].join(", "));
 process.exit(bad.length ? 1 : 0);
