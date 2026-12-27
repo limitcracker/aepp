@@ -190,11 +190,13 @@ const GAP = 1, TIP = 0.28, SHAFT = 0.7, JOIN = 1.1, OVER = 0.3, LANE = 1.2, LBL 
 let counter = 1; // το 1 είναι η Αρχή
 // Με --wrap σπάνε μόνο τα μηνύματα μιας επιλογής που έχει μηνύματα και στους δύο κλάδους και τουλάχιστον ένα πολύ μακρύ. Τότε σπάνε όλα της, για να μοιάζουν.
 const arms = (b) => [b.yes, b.no, b.b].filter(Boolean), io = (list) => list.flatMap((q) => (q.k === "io" ? [q] : arms(q).flatMap(io)));
-const long = (list) => io(list).some((q) => shape("io", q.s).w > 4.6);
+// Η σειρά των σχημάτων στον κώδικα, πριν από τη διάταξη: το μήκος κρίνεται από ό,τι φαίνεται, άρα ένα κενό (1) δεν είναι μακρύ.
+const number = (list) => { for (const b of list) { if (b.k === "until") { number(b.b); b.num = ++counter; } else { b.num = ++counter; arms(b).forEach(number); } } };
+const long = (list) => io(list).some((q) => !opt.blank.includes(q.num) && shape("io", q.s).w > 4.6);
 const crowded = (b) => io(b.yes).length > 0 && io(b.no).length > 0 && (long(b.yes) || long(b.no));
 function prep(list, broken = false) {
   for (const b of list) {
-    const mk = (k, s) => { counter++; const i = opt.blank.indexOf(counter); const sh = shape(k, i < 0 ? s : `(${i + 1})`, broken); sh.id = counter; sh.full = s; return sh; };
+    const mk = (k, s) => { const i = opt.blank.indexOf(b.num); const sh = shape(k, i < 0 ? s : `(${i + 1})`, broken); sh.id = b.num; sh.full = s; return sh; };
     if (b.k === "until") { prep(b.b, broken); b.sh = mk("cond", pretty(b.c)); }
     else if (b.k === "while") { b.sh = mk("cond", pretty(b.c)); prep(b.b, broken); }
     else if (b.k === "if") { b.sh = mk("cond", pretty(b.c)); const on = broken || (!!opt.wrap && crowded(b)); prep(b.yes, on); prep(b.no, on); }
@@ -283,7 +285,7 @@ function place(list, x) {
     stair = outer;
   }
 }
-prep(tree);
+number(tree); prep(tree);
 const box = measure(tree);
 const start = { ...shape("term", "Αρχή"), id: 1, full: "Αρχή" }; put(start, 0);
 place(tree, 0);

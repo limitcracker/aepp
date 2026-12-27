@@ -52,7 +52,7 @@ const get = (o, k) => { const v = o.filter((x) => x.startsWith(k + "=") || x.sta
 
 /* ---------- Κείμενο ---------- */
 const SYM = { leftarrow: "←", gets: "←", ge: "≥", geq: "≥", le: "≤", leq: "≤", ne: "≠", neq: "≠", times: "*", cdot: "." };
-const plain = (s) => s.replace(/\\(?:mathrm|text|textbf|mathbf)\s*\{([^}]*)\}/g, "$1").replace(/\\([a-zA-Z]+)\s*/g, (_, c) => (SYM[c] ? ` ${SYM[c]} ` : "")).replace(/\\ /g, " ").replace(/\\(.)/g, "$1").replace(/[${}]/g, "").replace(/\s+/g, " ").trim();
+const plain = (s) => s.replace(/\\textquotesingle\s*(?:\{\})?/g, "'").replace(/\\textquotedbl\s*(?:\{\})?/g, '"').replace(/\\(?:mathrm|text|textbf|mathbf)\s*\{([^}]*)\}/g, "$1").replace(/\\([a-zA-Z]+)\s*/g, (_, c) => (SYM[c] ? ` ${SYM[c]} ` : "")).replace(/\\ /g, " ").replace(/\\(.)/g, "$1").replace(/[${}]/g, "").replace(/\s+/g, " ").trim();
 const rows = (s) => s.split(/\\\\(?:\[[^\]]*\])?/).map(plain);
 
 const DOTS = 0.18; // πλάτος του κειμένου στα ακριανά κελιά ενός κόμβου λίστας
@@ -453,17 +453,45 @@ function check(src, base) {
       // Κάποιο βέλος ή στροφή που πέφτει πάνω σε άλλο βέλος, πολύ κοντά στην αιχμή του.
       const B = b.pts, e = { a: B[B.length - 2], b: B[B.length - 1] };
       if (!arrows.includes(b)) continue;
-      for (const v of P.slice(1)) { if (v.n) continue; const r = on(v, e); if (r !== null && r > E && r < MIN && !(v === z && B[B.length - 1] === z)) bad.add(`στο ${name(v)} ένα βέλος πέφτει ${nice(r)} cm από την αιχμή προς ${name(e.b)}. Βάλε το σημείο πιο πάνω`); }
+      for (const v of P.slice(1)) { if (v.n) continue; const r = on(v, e); if (r !== null && r > E && r < MIN && !(v === z && B[B.length - 1] === z)) bad.add(`στο ${name(v)} ένα βέλος πέφτει ${nice(r)} cm από την αιχμή προς ${name(e.b)}. Βάλε το σημείο πιο πάνω`);
+        // Επιστροφή βρόχου (βέλος που ανεβαίνει) πάνω από ρόμβο ή πάνω από την πρώτη εντολή της ΜΕΧΡΙΣ_ΟΤΟΥ: άνετα πάνω από την αιχμή.
+        else if (r !== null && r >= MIN && v === z && e.b.n && r < (e.b.n.k === "cond" ? 0.75 : 0.65) && z.y > P[0].y + E) bad.add(`η επιστροφή στο ${name(z)} πέφτει μόνο ${nice(r)} cm πάνω από το ${name(e.b)}. Άφησε 0,8 με 1,2 cm από την κορυφή του, και κατέβασε το σχήμα αν δεν χωρά`); }
     }
   }
   // Οι συγκρίσεις γράφονται με τα σύμβολα ≤ ≥ ≠, όπως τα γράφει και το flow.cjs. Σε συνθήκη το «Χ<-1» είναι σύγκριση με αρνητικό.
-  const raw = shapes.filter((n) => ["cond", "proc"].includes(n.k) && n.rows.some((t) => (n.k === "cond" ? /<\s*=|>\s*=|<\s*>/ : /<\s*=|>\s*=|<\s*>|<-/).test(t.replace(/"[^"]*"|'[^']*'/g, "")))).map((n) => `«${n.t}»`);
+  // Ό,τι είναι μέσα σε εισαγωγικά μένει όπως είναι. Στα μηνύματα χωρίς εισαγωγικά κοιτάμε μόνο σκέτη σύγκριση, π.χ. «Εμφάνισε Χ <= 10».
+  const code = (n) => n.rows.join(" ").replace(/"[^"]*"|'[^']*'|«[^»]*»/g, " ‹› ");
+  // Σκέτη σύγκριση: και οι δύο πλευρές είναι παραστάσεις, χωρίς δύο λέξεις στη σειρά όπως σε μια φράση.
+  const expr = (t) => { const c = ` ${t} `.replace(/\s(?:MOD|DIV|ΚΑΙ|ΟΧΙ)(?=\s)/gi, " + ").replace(/(\S)\s+[ΗηήΉ]\s+(?=\S)/g, "$1 + ").replace(/\s*[-+*/^()[\]]\s*/g, "+").trim(); return /[\p{L}\p{N}‹]/u.test(c) && !/\s/.test(c); };
+  const shown = { test: (t) => t.replace(/^\S+\s+/, "").split(",").some((p) => { const q = p.split(/<\s*=|>\s*=|<\s*>/); return q.length > 1 && q.every(expr); }) };
+  const raw = shapes.filter((n) => (n.k === "cond" ? /<\s*=|>\s*=|<\s*>/ : n.k === "proc" ? /<\s*=|>\s*=|<\s*>|<-/ : n.k === "io" ? shown : /(?!)/).test(code(n))).map((n) => `«${n.t}»`);
   if (raw.length) bad.add(`οι τελεστές στο ${raw.join(", ")} είναι γραμμένοι όπως στον κώδικα. Στο διάγραμμα γράψε $\\le$, $\\ge$, $\\ne$, $\\leftarrow$`);
   // Ροή που κόβεται: σχήμα όπου δεν μπαίνει κανένα βέλος, ή βέλη που συναντιούνται και δεν συνεχίζουν.
   if (shapes.some((n) => ["io", "cond"].includes(n.k))) {
     const near = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) < E, end = (a) => a.pts[a.pts.length - 1], top = Math.max(...shapes.map((n) => n.y));
     const at = (n, p) => p.n === n || Math.abs(p.x - n.x) < n.w / 2 + 0.1 && Math.abs(p.y - n.y) < n.h / 2 + 0.1;
     for (const n of shapes) if (["io", "proc", "cond"].includes(n.k) && n.y < top - E && !arrows.some((a) => at(n, end(a))) && arrows.some((a) => at(n, a.pts[0]))) bad.add(`στο «${n.t}» δεν μπαίνει κανένα βέλος. Σχεδίασε ένα ως το .north του, με γραμμή που φαίνεται`);
+    // Κενός κλάδος: καταλήγει οριζόντια, με αιχμή, πάνω στο κατακόρυφο βέλος ροής, όχι στο πλάι της επόμενης εντολής.
+    const vert = (g) => Math.abs(g.a.x - g.b.x) < E && len(g) > E, horiz = (g) => Math.abs(g.a.y - g.b.y) < E && len(g) > E, fromCond = (a) => shapes.find((n) => n.k === "cond" && at(n, a.pts[0]));
+    for (const l of lines) {
+      const z = end(l), n = fromCond(l); if (!n || !horiz({ a: l.pts[l.pts.length - 2], b: z })) continue;
+      if (segs.some((g) => g.of !== l && vert(g) && Math.max(g.a.y, g.b.y) > z.y + E && (near(g.a, z) || near(g.b, z) || on(z, g) !== null))) bad.add(`ο κλάδος από το «${n.t}» φτάνει στο βέλος ροής (${name(z)}) χωρίς αιχμή. Σχεδίασέ τον με arr`);
+    }
+    for (const a of arrows) {
+      const z = end(a), n = fromCond(a), m = z.n;
+      if (n && m && a.pts.length > 2 && ["io", "proc"].includes(m.k) && /^(east|west)$/.test(z.side || "") && arrows.some((b) => b !== a && at(m, end(b)) && Math.abs(end(b).y - m.y - m.h / 2) < 0.1)) bad.add(`ο κλάδος από το «${n.t}» μπαίνει στο «${m.t}» από το πλάι. Κατάληξε οριζόντια στο βέλος πάνω από το σχήμα`);
+      // Από ρόμβο σε ρόμβο: χώρος για την ετικέτα και για γραμμή που φαίνεται.
+      const g = { a: a.pts[0], b: z };
+      if (n && m && m.k === "cond" && a.pts.length === 2 && vert(g) && len(g) >= MIN && len(g) < 0.8) bad.add(`οι ρόμβοι «${n.t}» και «${m.t}» απέχουν μόνο ${nice(len(g))} cm. Άφησε 1 με 1,3 cm από κορυφή σε κορυφή`);
+    }
+    // Μία εντολή σε κάθε γραμμή του ορθογωνίου.
+    for (const n of shapes) if (n.k === "proc" && n.rows.some((t) => (t.replace(/"[^"]*"|'[^']*'/g, "").match(/←/g) || []).length > 1)) bad.add(`στο «${n.t}» υπάρχουν δύο εντολές στην ίδια γραμμή. Γράψε μία εντολή σε κάθε γραμμή, με \\\\ ανάμεσα`);
+    // Κλάδος που σταματά στον αέρα. Χωρίς Τέλος στο σχήμα επιτρέπεται ένα βέλος εξόδου, όπως σε τμήμα αλγορίθμου.
+    const goesOn = (a) => { const z = end(a); return z.n || shapes.some((n) => at(n, z)) || [...arrows, ...lines].some((b) => b !== a && (near(b.pts[0], z) || near(end(b), z))) || segs.some((g) => g.of !== a && on(z, g) !== null); };
+    // Γραμμή χωρίς αιχμή που φεύγει από σχήμα: κι αυτή φτάνει ως την κοινή οριζόντια. Αν άλλοι κλάδοι πέφτουν πάνω της, είναι η ίδια η οριζόντια.
+    const carries = (l) => segs.some((g) => g.of === l && [...arrows, ...lines].some((b) => b !== l && on(end(b), g) !== null));
+    const loose = [...arrows.filter((a) => !a.ptr && !a.white && !goesOn(a)), ...lines.filter((l) => shapes.some((n) => at(n, l.pts[0])) && !goesOn(l) && !carries(l))], closed = shapes.some((n) => n.k === "term" && !arrows.some((a) => at(n, a.pts[0])));
+    if (loose.length > (closed ? 0 : 1)) for (const a of loose) bad.add(`${lines.includes(a) ? "η γραμμή" : "το βέλος"} ${name(a.pts[0])} → ${name(end(a))} σταματά στον αέρα. Οδήγησε όλους τους κλάδους με γραμμές (line) ως μία κοινή οριζόντια, και από εκεί ένα βέλος στο επόμενο σχήμα`);
     arrows.forEach((a, x) => {
       const z = end(a); if (z.n || shapes.some((n) => at(n, z)) || !arrows.slice(0, x).some((b) => near(end(b), z))) return;
       if (![...arrows, ...lines].some((b) => near(b.pts[0], z) || lines.includes(b) && near(end(b), z)) && !segs.some((g) => !near(g.a, z) && !near(g.b, z) && on(z, g) !== null)) bad.add(`δύο βέλη σταματούν στο ${name(z)} και η ροή δεν συνεχίζει. Ένωσέ τα με γραμμές χωρίς αιχμή (line) και ξεκίνα από εκεί ένα βέλος προς το επόμενο σχήμα`);
@@ -534,9 +562,19 @@ function check(src, base) {
     }
   }
   shapes.forEach((a, x) => shapes.slice(0, x).forEach((b) => { if (pair.get(a) === b || pair.get(b) === a || (pair.has(a) && pair.get(a) === pair.get(b))) return; for (let t = 0; t <= 20; t++) if (inside(a, b.x + ((a.x - b.x) * t) / 20, b.y + ((a.y - b.y) * t) / 20) && inside(b, b.x + ((a.x - b.x) * t) / 20, b.y + ((a.y - b.y) * t) / 20)) { bad.add(`τα σχήματα «${b.t}» και «${a.t}» επικαλύπτονται${[a, b].some((n) => n.k === "io" && !n.single) && Math.abs(a.x - b.x) > 0.5 ? ". Σπάσε το κείμενο στα παραλληλόγραμμα: ΓΡΑΨΕ\\\\\"ΜΗΝΥΜΑ\", ή απομάκρυνέ τα" : ""}`); break; } }));
+  const hits = (l, n, m) => { for (let u = 0; u <= 8; u++) for (let v = 0; v <= 4; v++) if (inside(n, l.x0 - m + ((l.x1 - l.x0 + 2 * m) * u) / 8, l.y0 - m + ((l.y1 - l.y0 + 2 * m) * v) / 4)) return true; return false; };
+  // Διπλανά σχήματα ροής (παράλληλοι κλάδοι) δεν ακουμπούν: τουλάχιστον 0,5 cm από πλευρά σε πλευρά.
+  const flowK = ["term", "io", "proc", "cond"];
+  if (shapes.some((n) => ["io", "cond"].includes(n.k))) shapes.forEach((a, x) => shapes.slice(0, x).forEach((b) => {
+    // Το παραλληλόγραμμο γέρνει, άρα το κενό μετριέται στα ύψη που έχουν κοινά τα δύο σχήματα. Στα άλλα μετράμε από άκρη σε άκρη.
+    const [p, q] = a.x < b.x ? [a, b] : [b, a], edge = (n, y, side) => n.x + side * n.w / 2 + (n.k === "io" ? 0.364 * (y - n.y) - side * 0.182 * n.h : 0);
+    const gap = Math.min(...[Math.min(a.y + a.h / 2, b.y + b.h / 2), Math.max(a.y - a.h / 2, b.y - b.h / 2)].map((y) => edge(q, y, -1) - edge(p, y, 1)));
+    if (flowK.includes(a.k) && flowK.includes(b.k) && Math.abs(a.y - b.y) < (a.h + b.h) / 2 - E && gap > -E && gap < 0.45) bad.add(`τα σχήματα «${b.t}» και «${a.t}» ${gap < E ? "ακουμπούν" : `απέχουν μόνο ${nice(gap)} cm`}. Άφησε τουλάχιστον 0,5 cm ανάμεσα σε διπλανά σχήματα`);
+  }));
   labels.forEach((l, x) => {
-    const hit = (n) => { for (let u = 0; u <= 8; u++) for (let v = 0; v <= 4; v++) if (inside(n, l.x0 + ((l.x1 - l.x0) * u) / 8, l.y0 + ((l.y1 - l.y0) * v) / 4)) return true; return false; };
-    for (const n of shapes) if (hit(n)) bad.add(`η ετικέτα «${l.t}» ακουμπά το σχήμα «${n.t}»`);
+    // Το λευκό φόντο της ετικέτας σβήνει την πλευρά του ρόμβου, ακόμη κι όταν τα γράμματα δεν την ακουμπούν.
+    if (l.pad) for (const n of shapes) if (n.k === "cond" && !hits(l, n, 0) && hits(l, n, l.pad)) bad.add(`το λευκό φόντο του «${l.t}» σβήνει την πλευρά του «${n.t}». Μάκρυνε την οριζόντια γραμμή: τουλάχιστον 1,5 cm από τον ρόμβο ως τη στροφή`);
+    for (const n of shapes) if (hits(l, n, 0)) bad.add(`η ετικέτα «${l.t}» ακουμπά το σχήμα «${n.t}»`);
     for (const s of segs) for (let t = 0; t <= 200; t++) { const X = s.a.x + ((s.b.x - s.a.x) * t) / 200, Y = s.a.y + ((s.b.y - s.a.y) * t) / 200; if (X > l.x0 && X < l.x1 && Y > l.y0 && Y < l.y1) { bad.add(`γραμμή περνά πάνω από την ετικέτα «${l.t}»`); break; } }
     labels.slice(0, x).forEach((o) => { if (l.x1 > o.x0 && l.x0 < o.x1 && l.y1 > o.y0 && l.y0 < o.y1) bad.add(`οι ετικέτες «${o.t}» και «${l.t}» επικαλύπτονται`); });
   });
