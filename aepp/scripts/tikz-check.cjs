@@ -454,15 +454,15 @@ function check(src, base) {
       const B = b.pts, e = { a: B[B.length - 2], b: B[B.length - 1] };
       if (!arrows.includes(b)) continue;
       for (const v of P.slice(1)) { if (v.n) continue; const r = on(v, e); if (r !== null && r > E && r < MIN && !(v === z && B[B.length - 1] === z)) bad.add(`στο ${name(v)} ένα βέλος πέφτει ${nice(r)} cm από την αιχμή προς ${name(e.b)}. Βάλε το σημείο πιο πάνω`);
-        // Επιστροφή βρόχου (βέλος που ανεβαίνει) πάνω από ρόμβο: άνετα πάνω από την αιχμή.
-        else if (r !== null && r >= MIN && r < 0.75 && v === z && e.b.n && e.b.n.k === "cond" && z.y > P[0].y + E) bad.add(`η επιστροφή στο ${name(z)} πέφτει μόνο ${nice(r)} cm πάνω από τον ρόμβο ${name(e.b)}. Άφησε 0,8 με 1,2 cm από την κορυφή του, και κατέβασε τον ρόμβο αν δεν χωρά`); }
+        // Επιστροφή βρόχου (βέλος που ανεβαίνει) πάνω από ρόμβο ή πάνω από την πρώτη εντολή της ΜΕΧΡΙΣ_ΟΤΟΥ: άνετα πάνω από την αιχμή.
+        else if (r !== null && r >= MIN && v === z && e.b.n && r < (e.b.n.k === "cond" ? 0.75 : 0.65) && z.y > P[0].y + E) bad.add(`η επιστροφή στο ${name(z)} πέφτει μόνο ${nice(r)} cm πάνω από το ${name(e.b)}. Άφησε 0,8 με 1,2 cm από την κορυφή του, και κατέβασε το σχήμα αν δεν χωρά`); }
     }
   }
   // Οι συγκρίσεις γράφονται με τα σύμβολα ≤ ≥ ≠, όπως τα γράφει και το flow.cjs. Σε συνθήκη το «Χ<-1» είναι σύγκριση με αρνητικό.
   // Ό,τι είναι μέσα σε εισαγωγικά μένει όπως είναι. Στα μηνύματα χωρίς εισαγωγικά κοιτάμε μόνο σκέτη σύγκριση, π.χ. «Εμφάνισε Χ <= 10».
   const code = (n) => n.rows.join(" ").replace(/"[^"]*"|'[^']*'|«[^»]*»/g, " ‹› ");
   // Σκέτη σύγκριση: και οι δύο πλευρές είναι παραστάσεις, χωρίς δύο λέξεις στη σειρά όπως σε μια φράση.
-  const expr = (t) => { const c = ` ${t} `.replace(/\s(?:MOD|DIV|ΚΑΙ|ΟΧΙ)(?=\s)/g, " + ").replace(/\s*[-+*/^()[\]]\s*/g, "+").trim(); return /[\p{L}\p{N}‹]/u.test(c) && !/\s/.test(c); };
+  const expr = (t) => { const c = ` ${t} `.replace(/\s(?:MOD|DIV|ΚΑΙ|ΟΧΙ)(?=\s)/gi, " + ").replace(/(\S)\s+[ΗηήΉ]\s+(?=\S)/g, "$1 + ").replace(/\s*[-+*/^()[\]]\s*/g, "+").trim(); return /[\p{L}\p{N}‹]/u.test(c) && !/\s/.test(c); };
   const shown = { test: (t) => t.replace(/^\S+\s+/, "").split(",").some((p) => { const q = p.split(/<\s*=|>\s*=|<\s*>/); return q.length > 1 && q.every(expr); }) };
   const raw = shapes.filter((n) => (n.k === "cond" ? /<\s*=|>\s*=|<\s*>/ : n.k === "proc" ? /<\s*=|>\s*=|<\s*>|<-/ : n.k === "io" ? shown : /(?!)/).test(code(n))).map((n) => `«${n.t}»`);
   if (raw.length) bad.add(`οι τελεστές στο ${raw.join(", ")} είναι γραμμένοι όπως στον κώδικα. Στο διάγραμμα γράψε $\\le$, $\\ge$, $\\ne$, $\\leftarrow$`);
@@ -471,6 +471,10 @@ function check(src, base) {
     const near = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) < E, end = (a) => a.pts[a.pts.length - 1], top = Math.max(...shapes.map((n) => n.y));
     const at = (n, p) => p.n === n || Math.abs(p.x - n.x) < n.w / 2 + 0.1 && Math.abs(p.y - n.y) < n.h / 2 + 0.1;
     for (const n of shapes) if (["io", "proc", "cond"].includes(n.k) && n.y < top - E && !arrows.some((a) => at(n, end(a))) && arrows.some((a) => at(n, a.pts[0]))) bad.add(`στο «${n.t}» δεν μπαίνει κανένα βέλος. Σχεδίασε ένα ως το .north του, με γραμμή που φαίνεται`);
+    // Κλάδος που σταματά στον αέρα. Χωρίς Τέλος στο σχήμα επιτρέπεται ένα βέλος εξόδου, όπως σε τμήμα αλγορίθμου.
+    const goesOn = (a) => { const z = end(a); return z.n || shapes.some((n) => at(n, z)) || [...arrows, ...lines].some((b) => b !== a && (near(b.pts[0], z) || near(end(b), z))) || segs.some((g) => g.of !== a && on(z, g) !== null); };
+    const loose = arrows.filter((a) => !a.ptr && !a.white && !goesOn(a)), closed = shapes.some((n) => n.k === "term" && !arrows.some((a) => at(n, a.pts[0])));
+    if (loose.length > (closed ? 0 : 1)) for (const a of loose) bad.add(`το βέλος ${name(a.pts[0])} → ${name(end(a))} σταματά στον αέρα. Οδήγησε όλους τους κλάδους με γραμμές (line) ως μία κοινή οριζόντια, και από εκεί ένα βέλος στο επόμενο σχήμα`);
     arrows.forEach((a, x) => {
       const z = end(a); if (z.n || shapes.some((n) => at(n, z)) || !arrows.slice(0, x).some((b) => near(end(b), z))) return;
       if (![...arrows, ...lines].some((b) => near(b.pts[0], z) || lines.includes(b) && near(end(b), z)) && !segs.some((g) => !near(g.a, z) && !near(g.b, z) && on(z, g) !== null)) bad.add(`δύο βέλη σταματούν στο ${name(z)} και η ροή δεν συνεχίζει. Ένωσέ τα με γραμμές χωρίς αιχμή (line) και ξεκίνα από εκεί ένα βέλος προς το επόμενο σχήμα`);
