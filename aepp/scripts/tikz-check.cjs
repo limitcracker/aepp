@@ -453,12 +453,17 @@ function check(src, base) {
       // Κάποιο βέλος ή στροφή που πέφτει πάνω σε άλλο βέλος, πολύ κοντά στην αιχμή του.
       const B = b.pts, e = { a: B[B.length - 2], b: B[B.length - 1] };
       if (!arrows.includes(b)) continue;
-      for (const v of P.slice(1)) { if (v.n) continue; const r = on(v, e); if (r !== null && r > E && r < MIN && !(v === z && B[B.length - 1] === z)) bad.add(`στο ${name(v)} ένα βέλος πέφτει ${nice(r)} cm από την αιχμή προς ${name(e.b)}. Βάλε το σημείο πιο πάνω`); }
+      for (const v of P.slice(1)) { if (v.n) continue; const r = on(v, e); if (r !== null && r > E && r < MIN && !(v === z && B[B.length - 1] === z)) bad.add(`στο ${name(v)} ένα βέλος πέφτει ${nice(r)} cm από την αιχμή προς ${name(e.b)}. Βάλε το σημείο πιο πάνω`);
+        // Επιστροφή βρόχου (βέλος που ανεβαίνει) πάνω από ρόμβο: άνετα πάνω από την αιχμή.
+        else if (r !== null && r >= MIN && r < 0.75 && v === z && e.b.n && e.b.n.k === "cond" && z.y > P[0].y + E) bad.add(`η επιστροφή στο ${name(z)} πέφτει μόνο ${nice(r)} cm πάνω από τον ρόμβο ${name(e.b)}. Άφησε 0,8 με 1,2 cm από την κορυφή του, και κατέβασε τον ρόμβο αν δεν χωρά`); }
     }
   }
   // Οι συγκρίσεις γράφονται με τα σύμβολα ≤ ≥ ≠, όπως τα γράφει και το flow.cjs. Σε συνθήκη το «Χ<-1» είναι σύγκριση με αρνητικό.
   // Ό,τι είναι μέσα σε εισαγωγικά μένει όπως είναι. Στα μηνύματα χωρίς εισαγωγικά κοιτάμε μόνο σκέτη σύγκριση, π.χ. «Εμφάνισε Χ <= 10».
-  const code = (n) => n.rows.join(" ").replace(/"[^"]*"|'[^']*'|«[^»]*»/g, " ‹› "), word = String.raw`[^\s<>=]+(?:\s*[-+*/]\s*[^\s<>=]+)*`, shown = new RegExp(String.raw`^\S+\s+(?:.*,\s*)?${word}\s*(?:<\s*=|>\s*=|<\s*>)\s*${word}\s*(?:,.*)?$`);
+  const code = (n) => n.rows.join(" ").replace(/"[^"]*"|'[^']*'|«[^»]*»/g, " ‹› ");
+  // Σκέτη σύγκριση: και οι δύο πλευρές είναι παραστάσεις, χωρίς δύο λέξεις στη σειρά όπως σε μια φράση.
+  const expr = (t) => { const c = ` ${t} `.replace(/\s(?:MOD|DIV|ΚΑΙ|ΟΧΙ)(?=\s)/g, " + ").replace(/\s*[-+*/^()[\]]\s*/g, "+").trim(); return /[\p{L}\p{N}‹]/u.test(c) && !/\s/.test(c); };
+  const shown = { test: (t) => t.replace(/^\S+\s+/, "").split(",").some((p) => { const q = p.split(/<\s*=|>\s*=|<\s*>/); return q.length > 1 && q.every(expr); }) };
   const raw = shapes.filter((n) => (n.k === "cond" ? /<\s*=|>\s*=|<\s*>/ : n.k === "proc" ? /<\s*=|>\s*=|<\s*>|<-/ : n.k === "io" ? shown : /(?!)/).test(code(n))).map((n) => `«${n.t}»`);
   if (raw.length) bad.add(`οι τελεστές στο ${raw.join(", ")} είναι γραμμένοι όπως στον κώδικα. Στο διάγραμμα γράψε $\\le$, $\\ge$, $\\ne$, $\\leftarrow$`);
   // Ροή που κόβεται: σχήμα όπου δεν μπαίνει κανένα βέλος, ή βέλη που συναντιούνται και δεν συνεχίζουν.
@@ -540,7 +545,9 @@ function check(src, base) {
   // Διπλανά σχήματα ροής (παράλληλοι κλάδοι) δεν ακουμπούν: τουλάχιστον 0,5 cm από πλευρά σε πλευρά.
   const flowK = ["term", "io", "proc", "cond"];
   if (shapes.some((n) => ["io", "cond"].includes(n.k))) shapes.forEach((a, x) => shapes.slice(0, x).forEach((b) => {
-    const gap = Math.abs(a.x - b.x) - (a.w + b.w) / 2;
+    // Το παραλληλόγραμμο γέρνει, άρα το κενό μετριέται στα ύψη που έχουν κοινά τα δύο σχήματα. Στα άλλα μετράμε από άκρη σε άκρη.
+    const [p, q] = a.x < b.x ? [a, b] : [b, a], edge = (n, y, side) => n.x + side * n.w / 2 + (n.k === "io" ? 0.364 * (y - n.y) - side * 0.182 * n.h : 0);
+    const gap = Math.min(...[Math.min(a.y + a.h / 2, b.y + b.h / 2), Math.max(a.y - a.h / 2, b.y - b.h / 2)].map((y) => edge(q, y, -1) - edge(p, y, 1)));
     if (flowK.includes(a.k) && flowK.includes(b.k) && Math.abs(a.y - b.y) < (a.h + b.h) / 2 - E && gap > -E && gap < 0.45) bad.add(`τα σχήματα «${b.t}» και «${a.t}» ${gap < E ? "ακουμπούν" : `απέχουν μόνο ${nice(gap)} cm`}. Άφησε τουλάχιστον 0,5 cm ανάμεσα σε διπλανά σχήματα`);
   }));
   labels.forEach((l, x) => {
