@@ -471,10 +471,27 @@ function check(src, base) {
     const near = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) < E, end = (a) => a.pts[a.pts.length - 1], top = Math.max(...shapes.map((n) => n.y));
     const at = (n, p) => p.n === n || Math.abs(p.x - n.x) < n.w / 2 + 0.1 && Math.abs(p.y - n.y) < n.h / 2 + 0.1;
     for (const n of shapes) if (["io", "proc", "cond"].includes(n.k) && n.y < top - E && !arrows.some((a) => at(n, end(a))) && arrows.some((a) => at(n, a.pts[0]))) bad.add(`στο «${n.t}» δεν μπαίνει κανένα βέλος. Σχεδίασε ένα ως το .north του, με γραμμή που φαίνεται`);
+    // Κενός κλάδος: καταλήγει οριζόντια, με αιχμή, πάνω στο κατακόρυφο βέλος ροής, όχι στο πλάι της επόμενης εντολής.
+    const vert = (g) => Math.abs(g.a.x - g.b.x) < E && len(g) > E, horiz = (g) => Math.abs(g.a.y - g.b.y) < E && len(g) > E, fromCond = (a) => shapes.find((n) => n.k === "cond" && at(n, a.pts[0]));
+    for (const l of lines) {
+      const z = end(l), n = fromCond(l); if (!n || !horiz({ a: l.pts[l.pts.length - 2], b: z })) continue;
+      if (segs.some((g) => g.of !== l && vert(g) && Math.max(g.a.y, g.b.y) > z.y + E && (near(g.a, z) || near(g.b, z) || on(z, g) !== null))) bad.add(`ο κλάδος από το «${n.t}» φτάνει στο βέλος ροής (${name(z)}) χωρίς αιχμή. Σχεδίασέ τον με arr`);
+    }
+    for (const a of arrows) {
+      const z = end(a), n = fromCond(a), m = z.n;
+      if (n && m && a.pts.length > 2 && ["io", "proc"].includes(m.k) && /^(east|west)$/.test(z.side || "") && arrows.some((b) => b !== a && at(m, end(b)) && Math.abs(end(b).y - m.y - m.h / 2) < 0.1)) bad.add(`ο κλάδος από το «${n.t}» μπαίνει στο «${m.t}» από το πλάι. Κατάληξε οριζόντια στο βέλος πάνω από το σχήμα`);
+      // Από ρόμβο σε ρόμβο: χώρος για την ετικέτα και για γραμμή που φαίνεται.
+      const g = { a: a.pts[0], b: z };
+      if (n && m && m.k === "cond" && a.pts.length === 2 && vert(g) && len(g) >= MIN && len(g) < 0.8) bad.add(`οι ρόμβοι «${n.t}» και «${m.t}» απέχουν μόνο ${nice(len(g))} cm. Άφησε 1 με 1,3 cm από κορυφή σε κορυφή`);
+    }
+    // Μία εντολή σε κάθε γραμμή του ορθογωνίου.
+    for (const n of shapes) if (n.k === "proc" && n.rows.some((t) => (t.replace(/"[^"]*"|'[^']*'/g, "").match(/←/g) || []).length > 1)) bad.add(`στο «${n.t}» υπάρχουν δύο εντολές στην ίδια γραμμή. Γράψε μία εντολή σε κάθε γραμμή, με \\\\ ανάμεσα`);
     // Κλάδος που σταματά στον αέρα. Χωρίς Τέλος στο σχήμα επιτρέπεται ένα βέλος εξόδου, όπως σε τμήμα αλγορίθμου.
     const goesOn = (a) => { const z = end(a); return z.n || shapes.some((n) => at(n, z)) || [...arrows, ...lines].some((b) => b !== a && (near(b.pts[0], z) || near(end(b), z))) || segs.some((g) => g.of !== a && on(z, g) !== null); };
-    const loose = arrows.filter((a) => !a.ptr && !a.white && !goesOn(a)), closed = shapes.some((n) => n.k === "term" && !arrows.some((a) => at(n, a.pts[0])));
-    if (loose.length > (closed ? 0 : 1)) for (const a of loose) bad.add(`το βέλος ${name(a.pts[0])} → ${name(end(a))} σταματά στον αέρα. Οδήγησε όλους τους κλάδους με γραμμές (line) ως μία κοινή οριζόντια, και από εκεί ένα βέλος στο επόμενο σχήμα`);
+    // Γραμμή χωρίς αιχμή που φεύγει από σχήμα: κι αυτή φτάνει ως την κοινή οριζόντια. Αν άλλοι κλάδοι πέφτουν πάνω της, είναι η ίδια η οριζόντια.
+    const carries = (l) => segs.some((g) => g.of === l && [...arrows, ...lines].some((b) => b !== l && on(end(b), g) !== null));
+    const loose = [...arrows.filter((a) => !a.ptr && !a.white && !goesOn(a)), ...lines.filter((l) => shapes.some((n) => at(n, l.pts[0])) && !goesOn(l) && !carries(l))], closed = shapes.some((n) => n.k === "term" && !arrows.some((a) => at(n, a.pts[0])));
+    if (loose.length > (closed ? 0 : 1)) for (const a of loose) bad.add(`${lines.includes(a) ? "η γραμμή" : "το βέλος"} ${name(a.pts[0])} → ${name(end(a))} σταματά στον αέρα. Οδήγησε όλους τους κλάδους με γραμμές (line) ως μία κοινή οριζόντια, και από εκεί ένα βέλος στο επόμενο σχήμα`);
     arrows.forEach((a, x) => {
       const z = end(a); if (z.n || shapes.some((n) => at(n, z)) || !arrows.slice(0, x).some((b) => near(end(b), z))) return;
       if (![...arrows, ...lines].some((b) => near(b.pts[0], z) || lines.includes(b) && near(end(b), z)) && !segs.some((g) => !near(g.a, z) && !near(g.b, z) && on(z, g) !== null)) bad.add(`δύο βέλη σταματούν στο ${name(z)} και η ροή δεν συνεχίζει. Ένωσέ τα με γραμμές χωρίς αιχμή (line) και ξεκίνα από εκεί ένα βέλος προς το επόμενο σχήμα`);
